@@ -1,0 +1,220 @@
+'use client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { supabaseBrowser } from '@/lib/supabase/client';
+import { CANALES, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, sumarAnios } from '@/lib/format';
+import type { CasoCampos, Fila, TitularCampos } from '@/lib/types';
+
+type Evento = { id: number; tipo: string; detalle: Record<string, unknown>; usuario_email: string | null; created_at: string };
+type Boleta = { id: string; numero_externo: string | null; monto: number; periodos: number; fecha_emision: string; fecha_pago: string | null; estado: string };
+
+const COLOR_EV: Record<string, string> = { caso: 'var(--accent)', datos: 'var(--faint)', alta: 'var(--teal)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
+
+function describir(ev: Evento): string {
+  const d = ev.detalle ?? {};
+  if (ev.tipo === 'alta') return 'Alta desde importación' + (d.archivo ? ` (${d.archivo})` : '');
+  if (ev.tipo === 'vigente') return `Pasó a vigente en el export · vence ${fmtFecha(d.vencimiento as string)}` + (d.con_boleta_crm ? ' · pagó con boleta del CRM' : ' · pagó por otro canal');
+  if (ev.tipo === 'datos') {
+    const campos = Object.keys(d).map((k) => ({ telefono: 'teléfono', email: 'mail', domicilio: 'domicilio' }[k] ?? k));
+    return 'Datos de contacto actualizados: ' + campos.join(', ');
+  }
+  if (ev.tipo === 'caso') {
+    const p: string[] = [];
+    if ('contactado' in d) p.push(d.contactado ? `Contactado${d.contacto_canal ? ' por ' + d.contacto_canal : ''}` : 'Se desmarcó «Contactado»');
+    else if ('contacto_canal' in d && d.contacto_canal) p.push('Canal de contacto: ' + d.contacto_canal);
+    if ('contacto_fecha' in d && d.contacto_fecha && !('contactado' in d)) p.push('Fecha de contacto: ' + fmtFecha(d.contacto_fecha as string));
+    if ('quiere_pagar' in d) p.push(d.quiere_pagar ? 'Quiere pagar' : 'Se desmarcó «Quiere pagar»');
+    if ('boleta_emitida' in d) p.push(d.boleta_emitida ? 'Boleta emitida · ' + fmtPesos(d.monto as number) : 'Boleta anulada');
+    else if ('boleta_fecha' in d && d.boleta_fecha) p.push('Fecha de boleta: ' + fmtFecha(d.boleta_fecha as string));
+    if ('pagado' in d) p.push(d.pagado ? 'Pago registrado' + (d.pago_fecha ? ' el ' + fmtFecha(d.pago_fecha as string) : '') : 'Se desmarcó el pago');
+    else if ('pago_fecha' in d && d.pago_fecha) p.push('Fecha de pago: ' + fmtFecha(d.pago_fecha as string));
+    if ('estado_final' in d) p.push('Estado final: ' + d.estado_final);
+    if ('nota' in d && d.nota) p.push('Nota: ' + d.nota);
+    return p.join(' · ') || 'Caso actualizado';
+  }
+  return ev.tipo;
+}
+
+function Texto({ etiqueta, valor, tipo = 'text', onGuardar }: { etiqueta: string; valor: string | null; tipo?: string; onGuardar: (v: string) => void }) {
+  const [v, setV] = useState(valor ?? '');
+  useEffect(() => setV(valor ?? ''), [valor]);
+  return (
+    <label className="fld">{etiqueta}
+      <input type={tipo} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => { if (v.trim() !== (valor ?? '')) onGuardar(v.trim()); }} />
+    </label>
+  );
+}
+
+export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTitular, generarBoleta, avisar }: {
+  fila: Fila; esVenc: boolean; onClose: () => void;
+  guardarCaso: (f: Fila, c: CasoCampos) => Promise<void>;
+  guardarTitular: (f: Fila, c: TitularCampos) => Promise<void>;
+  generarBoleta: (f: Fila) => Promise<void>;
+  avisar: (t: string, err?: boolean) => void;
+}) {
+  const sb = useMemo(() => supabaseBrowser(), []);
+  const [eventos, setEventos] = useState<Evento[]>([]);
+  const [boletas, setBoletas] = useState<Boleta[]>([]);
+  const [nota, setNota] = useState(f.nota ?? '');
+  const cerrarRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => { cerrarRef.current?.focus(); }, []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose]);
+  useEffect(() => setNota(f.nota ?? ''), [f.nota]);
+
+  // Se recarga el historial cada vez que cambia algo del caso o del titular
+  const firma = JSON.stringify([f.contactado, f.contacto_canal, f.contacto_fecha, f.quiere_pagar, f.boleta_emitida, f.boleta_fecha, f.pagado, f.pago_fecha, f.estado_final, f.nota, f.telefono, f.email, f.domicilio]);
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const filtro = f.titular_id ? `ubicacion_id.eq.${f.id},and(titular_id.eq.${f.titular_id},ubicacion_id.is.null)` : `ubicacion_id.eq.${f.id}`;
+      const [ev, bo] = await Promise.all([
+        sb.from('evento').select('id,tipo,detalle,usuario_email,created_at').or(filtro).order('created_at', { ascending: false }).limit(50),
+        sb.from('boleta').select('id,numero_externo,monto,periodos,fecha_emision,fecha_pago,estado').eq('ubicacion_id', f.id).order('created_at', { ascending: false }),
+      ]);
+      if (!vivo) return;
+      setEventos((ev.data as Evento[]) ?? []);
+      setBoletas((bo.data as Boleta[]) ?? []);
+    })();
+    return () => { vivo = false; };
+  }, [sb, f.id, f.titular_id, firma]);
+
+  async function guardarNumero(b: Boleta, numero: string) {
+    const { error } = await sb.from('boleta').update({ numero_externo: numero || null }).eq('id', b.id);
+    if (error) avisar('No se guardó el número: ' + error.message, true);
+    else { setBoletas((xs) => xs.map((x) => (x.id === b.id ? { ...x, numero_externo: numero || null } : x))); avisar('Número de boleta guardado'); }
+  }
+
+  const [bg, fg] = colorEstado[f.estado_final] ?? colorEstado['Pendiente'];
+  const monto = esVenc || f.periodos === 0 ? f.tarifa : f.deuda;
+  const periodos = f.vencimiento
+    ? (f.periodos > 0
+      ? Array.from({ length: f.periodos }, (_, i) => ({ desde: sumarAnios(f.vencimiento!, i), hasta: sumarAnios(f.vencimiento!, i + 1), estado: 'Adeudado' }))
+      : [{ desde: f.vencimiento, hasta: sumarAnios(f.vencimiento, 1), estado: 'A facturar' }])
+    : [];
+
+  return (
+    <div className="overlay">
+      <div className="dlg" role="dialog" aria-modal="true" aria-labelledby="fichaTitulo">
+        <div className="dh">
+          <div>
+            <div className="kick">Ficha del titular · DNI {f.dni ? fmtNum(Number(f.dni)) : '—'}</div>
+            <h2 id="fichaTitulo">{f.apellido}{f.nombre ? ', ' + f.nombre : ''}</h2>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button type="button" className="btn primary" onClick={() => generarBoleta(f)}>Generar boleta {fmtPesos(monto)}</button>
+            <button type="button" ref={cerrarRef} className="btn ghost" aria-label="Cerrar" onClick={onClose} style={{ width: 38, fontSize: 18 }}>×</button>
+          </div>
+        </div>
+        <div className="db">
+          <div className="kpis">
+            <div className="kpi lead"><div className="k">{esVenc || f.periodos === 0 ? 'A facturar' : 'Deuda'}</div><div className="v" style={{ fontSize: 34 }}>{fmtPesos(monto)}</div>
+              <div className="s">{f.periodos > 0 ? `${f.periodos} ${f.periodos === 1 ? 'período' : 'períodos'} × ${fmtPesos(f.tarifa)}` : 'Próximo período'}</div></div>
+            <div className="kpi"><div className="k">Estado final</div><div style={{ marginTop: 8 }}><span className="pill" style={{ background: bg, color: fg }}>{f.estado_final}</span></div></div>
+            <div className="kpi"><div className="k">Vencimiento</div><div className="v warn" style={{ fontSize: 22 }}>{fmtFecha(f.vencimiento)}</div>
+              <div className="s">{f.dias == null ? '' : f.dias >= 0 ? `Faltan ${f.dias} días` : `Vencido hace ${-f.dias} días`}</div></div>
+            <div className="kpi"><div className="k">Trámite</div><div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>{f.tramite}</div><div className="s">{f.tipo}</div></div>
+          </div>
+
+          <div className="grid2" style={{ gridTemplateColumns: 'minmax(0,7fr) minmax(0,5fr)', marginTop: 20 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 22, minWidth: 0 }}>
+              <section className="sec" style={{ marginTop: 0 }}>
+                <h2><span className="n">01</span>Ubicación y períodos</h2>
+                <p style={{ fontSize: 13.5, margin: '10px 0 0' }}><span className="code">{f.id_externo}</span> <b style={{ marginLeft: 6 }}>{f.tipo} · {f.cementerio} · {f.galeria_seccion}{f.fila ? ' · Fila ' + f.fila : ''}{f.numero ? ' · N.º ' + f.numero : ''}</b></p>
+                <table style={{ marginTop: 8 }}>
+                  <thead><tr><th>Período</th><th>Vigencia</th><th>Situación</th><th className="r">Tarifa vigente</th></tr></thead>
+                  <tbody>
+                    {periodos.map((p, i) => (
+                      <tr key={i}><td>{p.desde.slice(0, 4)}</td><td>{fmtFecha(p.desde)} – {fmtFecha(p.hasta)}</td><td>{p.estado}</td><td className="r"><b>{fmtPesos(f.tarifa)}</b></td></tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="muted" style={{ marginTop: 6 }}>Sin intereses: cada período se cobra a la tarifa vigente.</p>
+              </section>
+
+              <section className="sec" style={{ marginTop: 0 }}>
+                <h2><span className="n">02</span>Boletas</h2>
+                {boletas.length === 0 ? <p className="muted">Todavía no hay boletas.</p> : (
+                  <table style={{ marginTop: 8 }}>
+                    <thead><tr><th>N.º en sistema de boletas</th><th>Emitida</th><th className="r">Monto</th><th>Estado</th><th>Pagada</th></tr></thead>
+                    <tbody>
+                      {boletas.map((b) => (
+                        <tr key={b.id}>
+                          <td><input className="ed" style={{ border: '1px solid var(--line)' }} defaultValue={b.numero_externo ?? ''} placeholder="Cargar N.º" aria-label="Número de boleta"
+                            onBlur={(e) => { if (e.target.value.trim() !== (b.numero_externo ?? '')) guardarNumero(b, e.target.value.trim()); }} /></td>
+                          <td>{fmtFecha(b.fecha_emision)}</td><td className="r">{fmtPesos(b.monto)}</td>
+                          <td><span className="pill" style={b.estado === 'Pagada' ? { background: 'var(--ok-soft)', color: 'var(--ok)' } : b.estado === 'Anulada' ? { background: 'var(--track)', color: 'var(--faint)' } : { background: 'var(--warn-soft)', color: 'var(--warn)' }}>{b.estado}</span></td>
+                          <td>{fmtFecha(b.fecha_pago)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+
+              <section className="sec" style={{ marginTop: 0 }}>
+                <h2><span className="n">03</span>Historial</h2>
+                {eventos.length === 0 ? <p className="muted">Sin movimientos registrados.</p> : (
+                  <ol className="timeline">
+                    {eventos.map((ev) => (
+                      <li key={ev.id} style={{ ['--c' as string]: COLOR_EV[ev.tipo] ?? 'var(--teal)' }}>
+                        <div className="f1">{new Date(ev.created_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })} · {ev.usuario_email ?? 'Sistema'}</div>
+                        <div className="f2">{describir(ev)}</div>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </div>
+
+            <aside style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+              <section className="panel">
+                <h3>Datos de contacto</h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <Texto etiqueta="Teléfono" tipo="tel" valor={f.telefono} onGuardar={(v) => guardarTitular(f, { telefono: v || null })} />
+                  <Texto etiqueta="Mail" tipo="email" valor={f.email} onGuardar={(v) => guardarTitular(f, { email: v || null })} />
+                  <Texto etiqueta="Domicilio" valor={f.domicilio} onGuardar={(v) => guardarTitular(f, { domicilio: v || null })} />
+                  <div style={{ display: 'flex', gap: 12, fontSize: 13 }}>
+                    {f.telefono && <a href={`tel:${f.telefono.replace(/\s/g, '')}`}>Llamar</a>}
+                    {f.telefono && <a href={`https://wa.me/549${f.telefono.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+                    {f.email && <a href={`mailto:${f.email}`}>Enviar mail</a>}
+                  </div>
+                </div>
+              </section>
+
+              <section className="panel acc">
+                <h3>Gestión</h3>
+                <div className="gest">
+                  <label className="ck"><input type="checkbox" checked={f.contactado} onChange={() => guardarCaso(f, { contactado: !f.contactado })} />Contactado</label>
+                  <select aria-label="Canal de contacto" disabled={!f.contactado} value={f.contacto_canal ?? 'Teléfono'} onChange={(e) => guardarCaso(f, { contacto_canal: e.target.value })}>
+                    {CANALES.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                  <input type="date" aria-label="Fecha de contacto" disabled={!f.contactado} value={f.contacto_fecha ?? ''} onChange={(e) => e.target.value && guardarCaso(f, { contacto_fecha: e.target.value })} />
+                  <label className="ck" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={f.quiere_pagar} onChange={() => guardarCaso(f, { quiere_pagar: !f.quiere_pagar })} />Quiere pagar</label>
+                  <label className="ck"><input type="checkbox" checked={f.boleta_emitida} onChange={() => guardarCaso(f, { boleta_emitida: !f.boleta_emitida })} />Boleta emitida</label>
+                  <span className="muted">Fecha de emisión</span>
+                  <input type="date" aria-label="Fecha de emisión" disabled={!f.boleta_emitida} value={f.boleta_fecha ?? ''} onChange={(e) => e.target.value && guardarCaso(f, { boleta_fecha: e.target.value })} />
+                  <label className="ck"><input type="checkbox" checked={f.pagado} onChange={() => guardarCaso(f, { pagado: !f.pagado })} />Pagado</label>
+                  <span className="muted">Fecha de pago</span>
+                  <input type="date" aria-label="Fecha de pago" disabled={!f.pagado} value={f.pago_fecha ?? ''} onChange={(e) => e.target.value && guardarCaso(f, { pago_fecha: e.target.value })} />
+                </div>
+                <label className="fld" style={{ marginTop: 12 }}>Estado final
+                  <select value={f.estado_final} onChange={(e) => guardarCaso(f, { estado_final: e.target.value })}>
+                    {ESTADOS.map((s) => <option key={s}>{s}</option>)}
+                  </select>
+                </label>
+                <label className="fld" style={{ marginTop: 10 }}>Nota
+                  <textarea rows={3} value={nota} placeholder="Qué se habló, cuándo recontactar" onChange={(e) => setNota(e.target.value)}
+                    onBlur={() => { if (nota.trim() !== (f.nota ?? '')) guardarCaso(f, { nota: nota.trim() || null }); }} />
+                </label>
+              </section>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
