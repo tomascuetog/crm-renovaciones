@@ -9,12 +9,12 @@ Gestión de deudores de renovaciones de trámites en cementerios: importación d
 ### 1. Supabase (ya creado)
 - Proyecto: **CRM Renovaciones Cementerios** (`feqfydklxfmzhyfbvwag`, São Paulo).
 - Las migraciones de `supabase/migrations` ya están aplicadas, en orden.
-- **Crear usuarios:** Supabase › Authentication › Users › *Add user* › *Create new user* (mail y contraseña, con «Auto Confirm User» marcado).
-- **Darles acceso:** además, cada mail tiene que estar en la lista de permitidos. En SQL Editor:
+- **Dar de alta usuarios:** cargar el mail en la lista de permitidos (SQL Editor):
   ```sql
-  insert into public.usuario_permitido (email, nombre) values ('nombre.apellido@dominio.gob.ar', 'Nombre Apellido');
+  insert into public.usuario_permitido (email, nombre) values ('nombre.apellido@buenosaires.gob.ar', 'Nombre Apellido');
   ```
-- **Cerrar el registro público:** Authentication › Sign In / Providers › desactivar *Allow new users to sign up*. Aunque esté abierto, quien no está en la lista no ve ningún dato, pero conviene cerrarlo.
+  La persona entra a la app, toca **«Primera vez: crear mi cuenta»** y elige su propia contraseña. Un trigger sobre `auth.users` rechaza cualquier alta cuyo mail no esté en la lista, y `registrado_en` registra cuándo se creó la cuenta.
+- **Confirmación por mail desactivada:** el envío de mails que trae Supabase solo entrega a miembros de la organización, así que la cuenta queda activa al crearla. Para recuperar contraseñas por mail hay que configurar un SMTP propio (Authentication › Emails › SMTP Settings). Mientras tanto, si alguien olvida su contraseña: borrar el usuario en Authentication › Users, y que vuelva a crear su cuenta (sigue en la lista).
 
 ### 2. Vercel
 1. *Add New › Project* › importar este repositorio de GitHub (framework: Next.js, se detecta solo).

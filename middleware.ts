@@ -14,7 +14,7 @@ export async function middleware(request: NextRequest) {
     },
   });
   const { data: { user } } = await supabase.auth.getUser();
-  const enLogin = request.nextUrl.pathname.startsWith('/login');
+  const enLogin = request.nextUrl.pathname.startsWith('/login') || request.nextUrl.pathname.startsWith('/registro');
   if (!user && !enLogin) {
     const url = request.nextUrl.clone(); url.pathname = '/login'; return NextResponse.redirect(url);
   }

@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
@@ -31,6 +32,7 @@ export default function Login() {
           <label className="fld">Contraseña<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           {error && <div className="alert crit" role="alert">{error}</div>}
           <button className="btn primary" type="submit" disabled={cargando}>{cargando ? 'Entrando…' : 'Entrar'}</button>
+          <Link href="/registro" className="muted" style={{ textAlign: 'center' }}>Primera vez: crear mi cuenta</Link>
         </form>
       </div>
     </div>
