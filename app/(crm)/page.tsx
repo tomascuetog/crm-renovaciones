@@ -9,6 +9,7 @@ type Tab = {
   por_cementerio: { nombre: string; deuda: number; ubicaciones: number }[];
   antiguedad: { orden: number; nombre: string; ubicaciones: number; deuda: number }[];
   cobrado_mes: { mes: number; monto: number }[];
+  deuda_mes: { mes: number; monto: number; periodos: number }[];
   vence_mes: { mes: string; monto: number; ubicaciones: number }[];
 };
 
@@ -32,11 +33,24 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
   const maxCem = Math.max(1, ...t.por_cementerio.map((c) => Number(c.deuda)));
   const totAnt = t.antiguedad.reduce((a, x) => a + Number(x.ubicaciones), 0) || 1;
 
-  const barras = [
-    ...Array.from({ length: mesActual }, (_, i) => ({ l: MESES[i], v: Number(t.cobrado_mes.find((m) => m.mes === i + 1)?.monto ?? 0), fut: false })),
-    ...t.vence_mes.map((m) => ({ l: MESES[Number(m.mes.slice(5)) - 1] + (m.mes.slice(0, 4) !== String(anio) ? ' ' + m.mes.slice(2, 4) : ''), v: Number(m.monto), fut: true })),
+  type Grupo = { l: string; ing: number; deu: number; ven: number; fut: boolean };
+  const grupos: Grupo[] = [
+    ...Array.from({ length: mesActual }, (_, i) => ({
+      l: MESES[i],
+      ing: Number(t.cobrado_mes.find((m) => m.mes === i + 1)?.monto ?? 0),
+      deu: Number((t.deuda_mes ?? []).find((m) => m.mes === i + 1)?.monto ?? 0),
+      ven: 0, fut: false,
+    })),
+    ...t.vence_mes.map((m) => ({
+      l: MESES[Number(m.mes.slice(5)) - 1] + (m.mes.slice(0, 4) !== String(anio) ? ' ' + m.mes.slice(2, 4) : ''),
+      ing: 0, deu: 0, ven: Number(m.monto), fut: true,
+    })),
   ];
-  const maxBar = Math.max(1, ...barras.map((b) => b.v));
+  const corto = (v: number) => (v >= 1e6 ? (v / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' M' : Math.round(v / 1000) + ' k');
+  const totIng = grupos.reduce((a, g) => a + g.ing, 0);
+  const totDeu = grupos.reduce((a, g) => a + g.deu, 0);
+  const totVen = grupos.reduce((a, g) => a + g.ven, 0);
+  const maxBar = Math.max(1, ...grupos.flatMap((g) => [g.ing, g.deu, g.ven]));
 
   return (
     <>
@@ -86,20 +100,31 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
 
         <section className="sec">
           <h2><span className="n">02</span>Vencimientos e ingresos</h2>
-          <p className="sub">Cobrado por mes en {anio} y lo que vence y se factura en los próximos meses (tarifa vigente)</p>
-          <div className="bars">
-            {barras.map((b, i) => (
+          <p className="sub">Por mes de {anio}: lo cobrado y la deuda que se generó (períodos que vencieron y no se pagaron). Los meses que vienen muestran lo que vence: si no se paga, pasa a ser deuda.</p>
+          <div className="bars" role="img" aria-label={`Ingresos ${fmtCorto(totIng)}, deuda generada ${fmtCorto(totDeu)} y vencimientos próximos ${fmtCorto(totVen)}`}>
+            {grupos.map((g, i) => (
               <div className="col" key={i}>
-                <span>{b.v >= 1e6 ? (b.v / 1e6).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' M' : Math.round(b.v / 1000) + ' k'}</span>
-                <div style={{ height: `${(b.v / maxBar) * 160}px`, background: b.fut ? 'var(--ocre)' : 'var(--teal)' }} />
+                {g.fut ? (
+                  <>
+                    <span>{corto(g.ven)}</span>
+                    <div title={`${g.l}: vence ${fmtCorto(g.ven)}`} style={{ height: `${(g.ven / maxBar) * 160}px`, background: 'repeating-linear-gradient(135deg, var(--ocre) 0 5px, color-mix(in srgb, var(--ocre) 55%, transparent) 5px 9px)' }} />
+                  </>
+                ) : (
+                  <div className="par">
+                    <div title={`${g.l}: cobrado ${fmtCorto(g.ing)}`} style={{ height: `${(g.ing / maxBar) * 160}px`, background: 'var(--teal)' }} />
+                    <div title={`${g.l}: deuda generada ${fmtCorto(g.deu)}`} style={{ height: `${(g.deu / maxBar) * 160}px`, background: 'var(--crit)' }} />
+                  </div>
+                )}
               </div>
             ))}
           </div>
-          <div className="barlbl">{barras.map((b, i) => <span key={i}>{b.l}</span>)}</div>
+          <div className="barlbl">{grupos.map((g, i) => <span key={i}>{g.l}</span>)}</div>
           <div className="lg">
-            <span><i style={{ background: 'var(--teal)' }} />Cobrado</span>
-            <span><i style={{ background: 'var(--ocre)' }} />Vence y se factura</span>
+            <span><i style={{ background: 'var(--teal)' }} /><b>Ingresos</b> {fmtCorto(totIng)}</span>
+            <span><i style={{ background: 'var(--crit)' }} /><b>Deuda generada</b> {fmtCorto(totDeu)}</span>
+            <span><i style={{ background: 'repeating-linear-gradient(135deg, var(--ocre) 0 3px, color-mix(in srgb, var(--ocre) 55%, transparent) 3px 6px)' }} /><b>Vencimientos próximos</b> {fmtCorto(totVen)}</span>
           </div>
+          <p className="muted" style={{ marginTop: 6 }}>Pasá el mouse por una barra para ver el monto.</p>
         </section>
       </div>
     </>
