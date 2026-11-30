@@ -38,6 +38,7 @@ h1 { margin: 3px 0 0; font-weight: 700; font-size: clamp(22px, 2.4vw, 29px); lin
 .btn.primary:hover { filter: brightness(1.08); background: var(--teal); }
 .btn.sm { padding: 4px 8px; font-size: 12px; border-radius: 6px; }
 .btn[disabled] { opacity: .5; cursor: progress; }
+.btn.primary[disabled] { opacity: 1; background: var(--track); border-color: var(--line); color: var(--faint); cursor: not-allowed; filter: none; }
 
 .tabsbar { margin: 22px 0 0; overflow-x: auto; }
 .ptabs { display: flex; border: 2px solid var(--ink); border-radius: 999px; overflow: hidden; background: var(--paper); width: max-content; }

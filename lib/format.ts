@@ -35,3 +35,7 @@ export const colorEstado: Record<string, [string, string]> = {
   'No ubicable': ['var(--crit-soft)', 'var(--crit)'],
   'No renueva': ['var(--crit-soft)', 'var(--crit)'],
 };
+
+/** «Generar boleta» queda deshabilitado hasta integrar el web service del sistema de boletas. */
+export const BOLETA_HABILITADA = false;
+export const BOLETA_AVISO = 'Disponible cuando se integre el sistema de boletas. Por ahora, marcá «Boleta emitida» a mano.';

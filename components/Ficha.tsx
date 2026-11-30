@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
-import { CANALES, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, sumarAnios } from '@/lib/format';
+import { BOLETA_AVISO, BOLETA_HABILITADA, CANALES, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, sumarAnios } from '@/lib/format';
 import type { CasoCampos, Fila, TitularCampos } from '@/lib/types';
 
 type Evento = { id: number; tipo: string; detalle: Record<string, unknown>; usuario_email: string | null; created_at: string };
@@ -105,7 +105,7 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
             <h2 id="fichaTitulo">{f.apellido}{f.nombre ? ', ' + f.nombre : ''}</h2>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button type="button" className="btn primary" onClick={() => generarBoleta(f)}>Generar boleta {fmtPesos(monto)}</button>
+            <button type="button" className="btn primary" disabled={!BOLETA_HABILITADA} title={BOLETA_HABILITADA ? undefined : BOLETA_AVISO} onClick={() => generarBoleta(f)}>Generar boleta {fmtPesos(monto)}</button>
             <button type="button" ref={cerrarRef} className="btn ghost" aria-label="Cerrar" onClick={onClose} style={{ width: 38, fontSize: 18 }}>×</button>
           </div>
         </div>

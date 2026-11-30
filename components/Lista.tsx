@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
-import { CANALES, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, hoyISO } from '@/lib/format';
+import { BOLETA_AVISO, BOLETA_HABILITADA, CANALES, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, hoyISO } from '@/lib/format';
 import type { CasoCampos, Fila, TitularCampos } from '@/lib/types';
 import Ficha from './Ficha';
 
@@ -192,7 +192,7 @@ export default function Lista({ modo }: { modo: Modo }) {
                     <select className="estado" aria-label="Estado final" value={f.estado_final} style={{ background: bg, color: fg }} onChange={(e) => guardarCaso(f, { estado_final: e.target.value })}>
                       {ESTADOS.map((s) => <option key={s}>{s}</option>)}
                     </select>
-                    <button type="button" className="btn primary sm" onClick={() => generarBoleta(f)}>Generar boleta</button>
+                    <button type="button" className="btn primary sm" disabled={!BOLETA_HABILITADA} title={BOLETA_HABILITADA ? undefined : BOLETA_AVISO} onClick={() => generarBoleta(f)}>Generar boleta</button>
                   </div>
                 </td>
               </tr>
