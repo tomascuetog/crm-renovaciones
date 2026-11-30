@@ -46,3 +46,6 @@ La base trae 80 ubicaciones ficticias (ID que empieza con `D-`) para probar. Ant
 
 ## Próximo: web service de boletas
 «Generar boleta» hoy marca la boleta como emitida y crea el registro. El número del sistema de boletas se carga a mano en la ficha. Para integrarlo: una ruta de servidor (`app/api/boletas`) que llame al WS con credenciales en variables de entorno privadas y guarde el número en `boleta.numero_externo` (`origen = 'ws'`).
+
+## Que Supabase no se pause
+En el plan gratuito, Supabase pausa el proyecto tras 7 días sin actividad. `vercel.json` programa un Vercel Cron diario (08:17 hora Argentina) que llama a `/api/latido`. Esa ruta ejecuta `public.latido()`, que actualiza una fila en la tabla `latido` (`ultimo`, `total`), así que en la base queda registrado cuándo fue el último latido.
