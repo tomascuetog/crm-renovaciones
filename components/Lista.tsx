@@ -1,9 +1,10 @@
 'use client';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
-import { BOLETA_AVISO, BOLETA_HABILITADA, CANALES, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, hoyISO } from '@/lib/format';
+import { BOLETA_AVISO, BOLETA_HABILITADA, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, hoyISO } from '@/lib/format';
 import type { CasoCampos, Fila, TitularCampos } from '@/lib/types';
 import Ficha from './Ficha';
+import NuevoContacto from './NuevoContacto';
 
 const POR_PAGINA = 10;
 type Modo = 'deudores' | 'venc';
@@ -30,6 +31,7 @@ export default function Lista({ modo }: { modo: Modo }) {
   const [rango, setRango] = useState(90);
   const [cargando, setCargando] = useState(true);
   const [abierta, setAbierta] = useState<Fila | null>(null);
+  const [contactoDe, setContactoDe] = useState<Fila | null>(null);
   const [toast, setToast] = useState<{ t: string; err?: boolean } | null>(null);
   const tRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -95,7 +97,7 @@ export default function Lista({ modo }: { modo: Modo }) {
   const generarBoleta = useCallback(async (f: Fila) => {
     if (f.boleta_emitida && !f.pagado) { avisar('Ya tiene una boleta emitida pendiente de pago'); return; }
     const monto = modo === 'venc' || f.periodos === 0 ? f.tarifa : f.deuda;
-    await guardarCaso(f, { contactado: true, quiere_pagar: true, boleta_emitida: true });
+    await guardarCaso(f, { quiere_pagar: true, boleta_emitida: true });
     avisar(`Boleta generada para ${f.apellido ?? ''}${f.nombre ? ', ' + f.nombre : ''} · ${fmtPesos(monto)}`);
   }, [modo, guardarCaso, avisar]);
 
@@ -133,7 +135,7 @@ export default function Lista({ modo }: { modo: Modo }) {
         <thead>
           <tr>
             <th>Titular</th><th>Ubicación</th><th className="r">{esVenc ? 'A facturar' : 'Deuda'}</th><th>Teléfono · mail</th>
-            <th>Contactado<small>canal · fecha</small></th><th className="c">Quiere pagar</th>
+            <th>Contactos<small>último · comentario</small></th><th className="c">Quiere pagar</th>
             <th>Boleta emitida<small>fecha</small></th><th>Pagado<small>fecha de pago</small></th><th>Estado final</th>
           </tr>
         </thead>
@@ -161,17 +163,13 @@ export default function Lista({ modo }: { modo: Modo }) {
                 </td>
                 <td>
                   <div className="stage">
-                    <div className="top">
-                      <input type="checkbox" aria-label="Contactado" checked={f.contactado} onChange={() => guardarCaso(f, { contactado: !f.contactado })} />
-                      {f.contactado && (
-                        <select className="mini" aria-label="Canal de contacto" value={f.contacto_canal ?? 'Teléfono'} onChange={(e) => guardarCaso(f, { contacto_canal: e.target.value })}>
-                          {CANALES.map((c) => <option key={c}>{c}</option>)}
-                        </select>
-                      )}
-                    </div>
-                    {f.contactado
-                      ? <input className="mini" type="date" aria-label="Fecha de contacto" value={f.contacto_fecha ?? ''} onChange={(e) => e.target.value && guardarCaso(f, { contacto_fecha: e.target.value })} />
-                      : <span className="nd">Sin contacto</span>}
+                    {f.contactos_n > 0 ? (
+                      <span className="ultc" title={f.ultimo_comentario ?? undefined}>
+                        <b>{f.contacto_canal}</b> · {fmtFecha(f.contacto_fecha)}{f.contactos_n > 1 && <span className="muted"> · {f.contactos_n} contactos</span>}
+                        {f.ultimo_comentario && <span className="cm">{f.ultimo_comentario}</span>}
+                      </span>
+                    ) : <span className="nd">Sin contacto</span>}
+                    <button type="button" className="btn add" onClick={() => setContactoDe(f)}>+ Contacto</button>
                   </div>
                 </td>
                 <td className="c"><input type="checkbox" aria-label="Quiere pagar" checked={f.quiere_pagar} onChange={() => guardarCaso(f, { quiere_pagar: !f.quiere_pagar })} /></td>
@@ -212,7 +210,12 @@ export default function Lista({ modo }: { modo: Modo }) {
 
       {abierta && (
         <Ficha fila={abierta} esVenc={esVenc} onClose={() => setAbierta(null)}
-          guardarCaso={guardarCaso} guardarTitular={guardarTitular} generarBoleta={generarBoleta} avisar={avisar} />
+          guardarCaso={guardarCaso} guardarTitular={guardarTitular} generarBoleta={generarBoleta} avisar={avisar} refrescar={refrescarFila} />
+      )}
+      {contactoDe && (
+        <NuevoContacto ubicacionId={contactoDe.id} titulo={`${contactoDe.apellido ?? ''}${contactoDe.nombre ? ', ' + contactoDe.nombre : ''}`}
+          onClose={() => setContactoDe(null)}
+          onGuardado={async () => { await refrescarFila(contactoDe.id); avisar('Contacto registrado'); }} />
       )}
       {toast && <div className={'toast' + (toast.err ? ' err' : '')} role="status">{toast.t}</div>}
     </>

@@ -1,16 +1,20 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
-import { BOLETA_AVISO, BOLETA_HABILITADA, CANALES, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, sumarAnios } from '@/lib/format';
-import type { CasoCampos, Fila, TitularCampos } from '@/lib/types';
+import { BOLETA_AVISO, BOLETA_HABILITADA, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, sumarAnios } from '@/lib/format';
+import type { CasoCampos, Contacto, Fila, TitularCampos } from '@/lib/types';
+import { FormContacto } from './NuevoContacto';
 
 type Evento = { id: number; tipo: string; detalle: Record<string, unknown>; usuario_email: string | null; created_at: string };
 type Boleta = { id: string; numero_externo: string | null; monto: number; periodos: number; fecha_emision: string; fecha_pago: string | null; estado: string };
 
-const COLOR_EV: Record<string, string> = { caso: 'var(--accent)', datos: 'var(--faint)', alta: 'var(--teal)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
+const COLOR_EV: Record<string, string> = { contacto: 'var(--accent)', contacto_editado: 'var(--accent)', contacto_borrado: 'var(--faint)', caso: 'var(--s2)', datos: 'var(--faint)', alta: 'var(--teal)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
 
 function describir(ev: Evento): string {
   const d = ev.detalle ?? {};
+  if (ev.tipo === 'contacto') return `Contacto por ${d.canal} el ${fmtFecha(d.fecha as string)}` + (d.comentario ? `: «${d.comentario}»` : '');
+  if (ev.tipo === 'contacto_editado') return `Contacto editado (${d.canal}, ${fmtFecha(d.fecha as string)})` + (d.comentario ? `: «${d.comentario}»` : '');
+  if (ev.tipo === 'contacto_borrado') return `Se borró el contacto por ${d.canal} del ${fmtFecha(d.fecha as string)}`;
   if (ev.tipo === 'alta') return 'Alta desde importación' + (d.archivo ? ` (${d.archivo})` : '');
   if (ev.tipo === 'vigente') return `Pasó a vigente en el export · vence ${fmtFecha(d.vencimiento as string)}` + (d.con_boleta_crm ? ' · pagó con boleta del CRM' : ' · pagó por otro canal');
   if (ev.tipo === 'datos') {
@@ -44,16 +48,20 @@ function Texto({ etiqueta, valor, tipo = 'text', onGuardar }: { etiqueta: string
   );
 }
 
-export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTitular, generarBoleta, avisar }: {
+export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTitular, generarBoleta, avisar, refrescar }: {
   fila: Fila; esVenc: boolean; onClose: () => void;
   guardarCaso: (f: Fila, c: CasoCampos) => Promise<void>;
   guardarTitular: (f: Fila, c: TitularCampos) => Promise<void>;
   generarBoleta: (f: Fila) => Promise<void>;
   avisar: (t: string, err?: boolean) => void;
+  refrescar: (id: string) => Promise<void>;
 }) {
   const sb = useMemo(() => supabaseBrowser(), []);
   const [eventos, setEventos] = useState<Evento[]>([]);
   const [boletas, setBoletas] = useState<Boleta[]>([]);
+  const [contactos, setContactos] = useState<Contacto[]>([]);
+  const [agregando, setAgregando] = useState(false);
+  const [borrando, setBorrando] = useState<number | null>(null);
   const [nota, setNota] = useState(f.nota ?? '');
   const cerrarRef = useRef<HTMLButtonElement>(null);
 
@@ -66,21 +74,31 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
   useEffect(() => setNota(f.nota ?? ''), [f.nota]);
 
   // Se recarga el historial cada vez que cambia algo del caso o del titular
-  const firma = JSON.stringify([f.contactado, f.contacto_canal, f.contacto_fecha, f.quiere_pagar, f.boleta_emitida, f.boleta_fecha, f.pagado, f.pago_fecha, f.estado_final, f.nota, f.telefono, f.email, f.domicilio]);
+  const firma = JSON.stringify([f.contactado, f.contacto_canal, f.contacto_fecha, f.quiere_pagar, f.boleta_emitida, f.boleta_fecha, f.pagado, f.pago_fecha, f.estado_final, f.nota, f.telefono, f.email, f.domicilio, f.contactos_n]);
   useEffect(() => {
     let vivo = true;
     (async () => {
       const filtro = f.titular_id ? `ubicacion_id.eq.${f.id},and(titular_id.eq.${f.titular_id},ubicacion_id.is.null)` : `ubicacion_id.eq.${f.id}`;
-      const [ev, bo] = await Promise.all([
+      const [ev, bo, co] = await Promise.all([
         sb.from('evento').select('id,tipo,detalle,usuario_email,created_at').or(filtro).order('created_at', { ascending: false }).limit(50),
         sb.from('boleta').select('id,numero_externo,monto,periodos,fecha_emision,fecha_pago,estado').eq('ubicacion_id', f.id).order('created_at', { ascending: false }),
+        sb.from('contacto').select('*').eq('ubicacion_id', f.id).order('fecha', { ascending: false }).order('id', { ascending: false }),
       ]);
       if (!vivo) return;
       setEventos((ev.data as Evento[]) ?? []);
       setBoletas((bo.data as Boleta[]) ?? []);
+      setContactos((co.data as Contacto[]) ?? []);
     })();
     return () => { vivo = false; };
   }, [sb, f.id, f.titular_id, firma]);
+
+  async function borrarContacto(c: Contacto) {
+    const { error } = await sb.from('contacto').delete().eq('id', c.id);
+    setBorrando(null);
+    if (error) { avisar('No se pudo borrar: ' + error.message, true); return; }
+    avisar('Contacto borrado');
+    await refrescar(f.id);
+  }
 
   async function guardarNumero(b: Boleta, numero: string) {
     const { error } = await sb.from('boleta').update({ numero_externo: numero || null }).eq('id', b.id);
@@ -186,13 +204,37 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
               </section>
 
               <section className="panel acc">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+                  <h3 style={{ margin: 0 }}>Contactos {contactos.length > 0 && <span className="muted">({contactos.length})</span>}</h3>
+                  {!agregando && <button type="button" className="btn add" onClick={() => setAgregando(true)}>+ Registrar contacto</button>}
+                </div>
+                {agregando && (
+                  <div style={{ marginBottom: 12, paddingBottom: 12, borderBottom: '1px solid var(--line)' }}>
+                    <FormContacto ubicacionId={f.id} autoFocus onCancelar={() => setAgregando(false)}
+                      onGuardado={async () => { setAgregando(false); avisar('Contacto registrado'); await refrescar(f.id); }} />
+                  </div>
+                )}
+                {contactos.length === 0 ? <p className="muted" style={{ margin: 0 }}>Todavía no hay contactos.</p> : (
+                  <ul className="clist">
+                    {contactos.map((c) => (
+                      <li key={c.id}>
+                        <div className="ch">
+                          <span><b>{c.canal}</b> · {fmtFecha(c.fecha)}</span>
+                          {borrando === c.id
+                            ? <span className="cq">¿Borrar? <button type="button" className="linkbtn crit" onClick={() => borrarContacto(c)}>Sí</button> · <button type="button" className="linkbtn" onClick={() => setBorrando(null)}>No</button></span>
+                            : <button type="button" className="linkbtn" aria-label={`Borrar contacto del ${fmtFecha(c.fecha)}`} onClick={() => setBorrando(c.id)}>Borrar</button>}
+                        </div>
+                        {c.comentario && <div className="ct">{c.comentario}</div>}
+                        <div className="cq">{c.usuario_email ?? 'Importado'}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="panel acc">
                 <h3>Gestión</h3>
                 <div className="gest">
-                  <label className="ck"><input type="checkbox" checked={f.contactado} onChange={() => guardarCaso(f, { contactado: !f.contactado })} />Contactado</label>
-                  <select aria-label="Canal de contacto" disabled={!f.contactado} value={f.contacto_canal ?? 'Teléfono'} onChange={(e) => guardarCaso(f, { contacto_canal: e.target.value })}>
-                    {CANALES.map((c) => <option key={c}>{c}</option>)}
-                  </select>
-                  <input type="date" aria-label="Fecha de contacto" disabled={!f.contactado} value={f.contacto_fecha ?? ''} onChange={(e) => e.target.value && guardarCaso(f, { contacto_fecha: e.target.value })} />
                   <label className="ck" style={{ gridColumn: '1 / -1' }}><input type="checkbox" checked={f.quiere_pagar} onChange={() => guardarCaso(f, { quiere_pagar: !f.quiere_pagar })} />Quiere pagar</label>
                   <label className="ck"><input type="checkbox" checked={f.boleta_emitida} onChange={() => guardarCaso(f, { boleta_emitida: !f.boleta_emitida })} />Boleta emitida</label>
                   <span className="muted">Fecha de emisión</span>

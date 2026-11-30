@@ -8,6 +8,12 @@ export type Fila = {
   contactado: boolean; contacto_canal: string | null; contacto_fecha: string | null;
   quiere_pagar: boolean; boleta_emitida: boolean; boleta_fecha: string | null;
   pagado: boolean; pago_fecha: string | null; estado_final: string; nota: string | null;
+  contactos_n: number; ultimo_comentario: string | null;
+};
+
+export type Contacto = {
+  id: number; ubicacion_id: string; fecha: string; canal: string; comentario: string | null;
+  usuario_email: string | null; created_at: string;
 };
 
 export type CasoCampos = Partial<Pick<Fila,
