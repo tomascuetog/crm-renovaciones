@@ -6,6 +6,7 @@ const TABS = [
   { href: '/', label: 'Tablero' },
   { href: '/deudores', label: 'Deudores' },
   { href: '/vencimientos', label: 'Próximos vencimientos' },
+  { href: '/analisis', label: 'Análisis deuda' },
   { href: '/tarifas', label: 'Tarifas' },
 ];
 
