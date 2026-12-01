@@ -399,3 +399,9 @@ revoke execute on function public.importar_llamados(jsonb, boolean, bigint, date
 revoke execute on function public.importar_para_mails(jsonb, boolean) from public, anon;
 grant execute on function public.importar_llamados(jsonb, boolean, bigint, date, text) to authenticated;
 grant execute on function public.importar_para_mails(jsonb, boolean) to authenticated;
+
+-- ID de la planilla de Google que el CRM lee directo (/api/planilla-llamados)
+insert into public.parametro (clave, valor, descripcion)
+values ('planilla_llamados_id', '13JemnPCj0tDRb_ZhhnhrMFsy0aJRoboa6nEzMLF5Y4w', 'ID de la planilla de Google «Llamados a deudores» que el CRM lee directo')
+on conflict (clave) do nothing;
+-- control_llamados(): resumen para verificar la importación (ver migración aplicada «parametro_planilla_llamados»)

@@ -9,8 +9,10 @@ import { type Celda, type Fila, type Resumen, type ResumenMails, LOTE, ORDEN_RES
 export default function ImportarLlamados() {
   const sb = useMemo(() => supabaseBrowser(), []);
   const [archivo, setArchivo] = useState('');
-  const [filas, setFilas] = useState<Fila[]>([]);
-  const [mails, setMails] = useState<Fila[]>([]);
+  const [filasEstado, setFilas] = useState<Fila[]>([]);
+  const filas = filasEstado;
+  const [mailsEstado, setMails] = useState<Fila[]>([]);
+  const mails = mailsEstado;
   const [faltan, setFaltan] = useState<string[]>([]);
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const [resMails, setResMails] = useState<ResumenMails | null>(null);
@@ -18,10 +20,7 @@ export default function ImportarLlamados() {
   const [trabajando, setTrabajando] = useState('');
   const [error, setError] = useState('');
 
-  // Fecha para los comentarios que no tienen fecha de llamado: la primera fecha de la planilla
-  const fechaDef = useMemo(() => primeraFecha(filas), [filas]);
-
-  async function leer(file: File) {
+  async function leer(file: File): Promise<{ filas: Fila[]; mails: Fila[] } | null> {
     setError(''); setResumen(null); setResMails(null); setHecho(''); setArchivo(file.name); setFilas([]); setMails([]); setFaltan([]);
     try {
       let hojas: Celda[][][];
@@ -29,17 +28,33 @@ export default function ImportarLlamados() {
       else hojas = (await readXlsxFile(file)).map((h) => h.data as Celda[][]);
       const { principal, paraMails } = detectarHojas(hojas);
       if (!principal && !paraMails) throw new Error('No encontré la hoja de llamados (columnas «Unido», «REVISIÓN SOECRA», «LLAMADOS») ni la hoja «PARA MAILS».');
-      if (principal) {
-        setFilas(principal.filas);
-        setFaltan(principal.faltan.filter((h) => ['Unido', 'Fecha Vto.', 'REVISIÓN SOECRA', 'LLAMADOS', 'BUI'].includes(h)));
-      }
-      if (paraMails) setMails(paraMails.filas);
+      const falta = principal ? principal.faltan.filter((h) => ['Unido', 'Fecha Vto.', 'REVISIÓN SOECRA', 'LLAMADOS', 'BUI'].includes(h)) : [];
+      setFilas(principal?.filas ?? []); setFaltan(falta); setMails(paraMails?.filas ?? []);
+      return falta.length ? null : { filas: principal?.filas ?? [], mails: paraMails?.filas ?? [] };
     } catch (e) {
       setError('No se pudo leer el archivo: ' + (e as Error).message);
+      return null;
     }
   }
 
-  async function procesar(aplicar: boolean) {
+  // Trae la planilla directo de Google y la analiza, sin descargarla a mano
+  async function traer() {
+    setError(''); setTrabajando('Trayendo la planilla de Google…');
+    try {
+      const r = await fetch('/api/planilla-llamados', { cache: 'no-store' });
+      if (!r.ok) { setError(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'No se pudo traer la planilla.'); setTrabajando(''); return; }
+      const hoy = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+      const datos = await leer(new File([await r.blob()], `Llamados a deudores (Google, ${hoy}).xlsx`));
+      if (datos) await procesar(false, datos);
+      else setTrabajando('');
+    } catch (e) {
+      setError('No se pudo traer la planilla: ' + (e as Error).message); setTrabajando('');
+    }
+  }
+
+  async function procesar(aplicar: boolean, datos?: { filas: Fila[]; mails: Fila[] }) {
+    const filas = datos?.filas ?? filasEstado; const mails = datos?.mails ?? mailsEstado;
+    const fechaDef = primeraFecha(filas);
     setError(''); setHecho('');
     let impId: number | null = null;
     if (aplicar) {
@@ -49,14 +64,23 @@ export default function ImportarLlamados() {
     }
     const tot: Resumen = { filas: 0, cruzan: 0, renovaron: 0, sin_padron: 0, contactos: 0, contactos_ya: 0, boletas: 0, boletas_pagadas: 0, boletas_ya: 0,
       tels_nuevos: 0, mails_nuevos: 0, resultados: {}, errores: [] };
-    for (let i = 0; i < filas.length; i += LOTE) {
-      setTrabajando(`${aplicar ? 'Importando' : 'Analizando'} llamados: ${fmtNum(Math.min(i + LOTE, filas.length))} de ${fmtNum(filas.length)}…`);
-      const { data, error } = await sb.rpc('importar_llamados', { filas: filas.slice(i, i + LOTE), p_aplicar: aplicar, p_import: impId, p_fecha_def: fechaDef, p_archivo: 'Planilla de llamados' });
-      if (error) { setError(`Error en el lote ${i / LOTE + 1}: ${error.message}. Lo importado hasta acá queda guardado; si volvés a importar el archivo, no se duplica.`); setTrabajando(''); return; }
-      const d = data as Resumen;
-      (['filas', 'cruzan', 'renovaron', 'sin_padron', 'contactos', 'contactos_ya', 'boletas', 'boletas_pagadas', 'boletas_ya', 'tels_nuevos', 'mails_nuevos'] as const).forEach((k) => { tot[k] += d[k]; });
-      Object.entries(d.resultados).forEach(([k, v]) => { tot.resultados[k] = (tot.resultados[k] ?? 0) + v; });
-      tot.errores.push(...d.errores.map((e) => ({ ...e, fila: e.fila + i })));
+    // Analizar no escribe nada: se mandan 4 lotes a la vez. Importar va de a un lote, en orden.
+    const paralelo = aplicar ? 1 : 4;
+    const inicios = Array.from({ length: Math.ceil(filas.length / LOTE) }, (_, k) => k * LOTE);
+    let listos = 0;
+    for (let g = 0; g < inicios.length; g += paralelo) {
+      const grupo = inicios.slice(g, g + paralelo);
+      const res = await Promise.all(grupo.map((i) => sb.rpc('importar_llamados', { filas: filas.slice(i, i + LOTE), p_aplicar: aplicar, p_import: impId, p_fecha_def: fechaDef, p_archivo: 'Planilla de llamados' })));
+      for (let k = 0; k < res.length; k++) {
+        const { data, error } = res[k]; const i = grupo[k];
+        if (error) { setError(`Error en el lote ${i / LOTE + 1}: ${error.message}. Lo importado hasta acá queda guardado; si volvés a importar el archivo, no se duplica.`); setTrabajando(''); return; }
+        const d = data as Resumen;
+        (['filas', 'cruzan', 'renovaron', 'sin_padron', 'contactos', 'contactos_ya', 'boletas', 'boletas_pagadas', 'boletas_ya', 'tels_nuevos', 'mails_nuevos'] as const).forEach((c) => { tot[c] += d[c]; });
+        Object.entries(d.resultados).forEach(([c, v]) => { tot.resultados[c] = (tot.resultados[c] ?? 0) + v; });
+        tot.errores.push(...d.errores.map((e) => ({ ...e, fila: e.fila + i })));
+      }
+      listos = Math.min(grupo[grupo.length - 1] + LOTE, filas.length);
+      setTrabajando(`${aplicar ? 'Importando' : 'Analizando'} llamados: ${fmtNum(listos)} de ${fmtNum(filas.length)}…`);
     }
     const totM: ResumenMails = { filas: 0, encontrados: 0, mails_nuevos: 0, tels_nuevos: 0, titulares_con_mail_nuevo: 0, errores: [] };
     for (let i = 0; i < mails.length; i += LOTE * 2) {
@@ -98,7 +122,12 @@ export default function ImportarLlamados() {
     <div className="grid2" style={{ marginTop: 8 }}>
       <section className="sec">
         <h2><span className="n">01</span>Planilla de llamados</h2>
-        <p className="sub">Descargá «Llamados a deudores» completa en Excel (Archivo › Descargar › Microsoft Excel) y subila acá. Se leen la hoja de llamados y «PARA MAILS».</p>
+        <p className="sub">Se leen la hoja de llamados y «PARA MAILS» de «Llamados a deudores».</p>
+        <div className="panel" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+          <button type="button" className="btn primary" disabled={!!trabajando} onClick={traer}>Traer de Google y analizar</button>
+          <span className="muted" style={{ fontSize: 13 }}>Lee la versión de este momento, sin descargar nada.</span>
+        </div>
+        <p className="muted" style={{ margin: '0 0 6px', fontSize: 13 }}>O subí el archivo descargado:</p>
         <label className="panel" style={{ display: 'block', borderStyle: 'dashed', background: 'var(--selbg)', cursor: 'pointer' }}>
           <b>{archivo || 'Elegir archivo…'}</b>
           <span className="sub2">{filas.length || mails.length ? `${fmtNum(filas.length)} nichos llamados${mails.length ? ` · ${fmtNum(mails.length)} filas en «PARA MAILS»` : ''}` : 'Excel (o CSV de una hoja)'}</span>
