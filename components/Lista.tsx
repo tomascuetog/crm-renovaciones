@@ -46,7 +46,7 @@ export default function Lista({ modo }: { modo: Modo }) {
   const cargar = useCallback(async () => {
     setCargando(true);
     let query = sb.from('v_ubicacion').select('*', { count: 'exact' });
-    if (modo === 'deudores') query = query.gt('periodos', 0).order('deuda', { ascending: false });
+    if (modo === 'deudores') query = query.in('situacion', ['Deudor', 'Para desafectar']).order('deuda', { ascending: false });
     else query = query.gte('dias', 0).lte('dias', rango).order('dias', { ascending: true });
     if (estado !== 'Todos') query = query.eq('estado_final', estado);
     if (qDeb) {

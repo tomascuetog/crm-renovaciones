@@ -9,6 +9,10 @@ export type Fila = {
   quiere_pagar: boolean; boleta_emitida: boolean; boleta_fecha: string | null;
   pagado: boolean; pago_fecha: string | null; estado_final: string; nota: string | null;
   contactos_n: number; ultimo_comentario: string | null;
+  sector?: string | null; fila_num?: number | null; fallecidos?: string | null; cant_fallecidos?: number | null;
+  ultimo_pago_fecha?: string | null; ultimo_pago_importe?: number | null; pago_a_imputar?: boolean; origen?: string;
+  renovo_en?: string | null; ut_anual?: number | null; situacion?: string; ultimo_resultado?: string | null;
+  tipo_doc?: string | null; estado_dni?: string | null; jubilado?: boolean;
 };
 
 export type Contacto = {
