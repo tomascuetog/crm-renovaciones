@@ -8,6 +8,13 @@ import { FormContacto } from './NuevoContacto';
 type Evento = { id: number; tipo: string; detalle: Record<string, unknown>; usuario_email: string | null; created_at: string };
 type Boleta = { id: string; numero_externo: string | null; monto: number; periodos: number; fecha_emision: string; fecha_pago: string | null; estado: string };
 
+const COLOR_SIT: Record<string, React.CSSProperties> = {
+  'Deudor': { background: 'var(--crit-soft)', color: 'var(--crit)' },
+  'Para desafectar': { background: 'var(--track)', color: 'var(--ink2)' },
+  'Al día · pago a imputar': { background: 'var(--ok-soft)', color: 'var(--ok)' },
+  'Renovó': { background: 'var(--ok-soft)', color: 'var(--ok)' },
+  'Por vencer': { background: 'var(--warn-soft)', color: 'var(--warn)' },
+};
 const COLOR_EV: Record<string, string> = { contacto: 'var(--accent)', contacto_editado: 'var(--accent)', contacto_borrado: 'var(--faint)', caso: 'var(--s2)', datos: 'var(--faint)', alta: 'var(--teal)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
 
 function describir(ev: Evento): string {
@@ -134,7 +141,9 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
             <div className="kpi"><div className="k">Estado final</div><div style={{ marginTop: 8 }}><span className="pill" style={{ background: bg, color: fg }}>{f.estado_final}</span></div></div>
             <div className="kpi"><div className="k">Vencimiento</div><div className="v warn" style={{ fontSize: 22 }}>{fmtFecha(f.vencimiento)}</div>
               <div className="s">{f.dias == null ? '' : f.dias >= 0 ? `Faltan ${f.dias} días` : `Vencido hace ${-f.dias} días`}</div></div>
-            <div className="kpi"><div className="k">Trámite</div><div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>{f.tramite}</div><div className="s">{f.tipo}</div></div>
+            <div className="kpi"><div className="k">Situación</div>
+              <div style={{ marginTop: 8 }}><span className="pill" style={COLOR_SIT[f.situacion ?? ''] ?? { background: 'var(--track)', color: 'var(--ink2)' }}>{f.situacion ?? '—'}</span></div>
+              <div className="s">{f.origen === 'dgceme' ? 'Padrón DGCEME' : f.origen === 'sin_padron' ? 'Sin padrón DGCEME' : 'Cargado en el CRM'}{f.renovo_en ? ` · renovó el ${fmtFecha(f.renovo_en)}` : ''}</div></div>
           </div>
 
           <div className="grid2" style={{ gridTemplateColumns: 'minmax(0,7fr) minmax(0,5fr)', marginTop: 20 }}>
@@ -150,7 +159,13 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
                     ))}
                   </tbody>
                 </table>
-                <p className="muted" style={{ marginTop: 6 }}>Sin intereses: cada período se cobra a la tarifa vigente.</p>
+                <p className="muted" style={{ marginTop: 6 }}>Sin intereses: cada período se cobra a la tarifa vigente{f.ut_anual ? ` (${Number(f.ut_anual).toLocaleString('es-AR')} UT por año, ${f.tramite.toLowerCase()} fila ${f.fila})` : ''}.</p>
+                <dl style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr)', gap: '4px 10px', fontSize: 13.5, margin: '10px 0 0' }}>
+                  {f.fallecidos && <><dt className="muted">Fallecido{(f.cant_fallecidos ?? 1) > 1 ? 's' : ''}</dt><dd style={{ margin: 0 }}>{f.fallecidos}</dd></>}
+                  {f.ultimo_pago_fecha && <><dt className="muted">Último pago (registro)</dt><dd style={{ margin: 0 }}>{fmtFecha(f.ultimo_pago_fecha)}{f.ultimo_pago_importe ? ` · ${fmtPesos(f.ultimo_pago_importe)} nominales` : ''}</dd></>}
+                  {f.pago_a_imputar && <><dt className="muted">Atención</dt><dd style={{ margin: 0, color: 'var(--ok)' }}>Pagó después del vencimiento: el registro todavía no actualizó la fecha. No se gestiona como deuda.</dd></>}
+                  {f.tipo_doc && <><dt className="muted">Documento</dt><dd style={{ margin: 0 }}>{f.tipo_doc} {f.dni ?? ''}{f.estado_dni ? ` · ${f.estado_dni}` : ''}</dd></>}
+                </dl>
               </section>
 
               <section className="sec" style={{ marginTop: 0 }}>
