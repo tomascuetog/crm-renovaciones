@@ -17,7 +17,7 @@ export type Fila = {
 
 export type Contacto = {
   id: number; ubicacion_id: string; fecha: string; canal: string; comentario: string | null;
-  usuario_email: string | null; created_at: string;
+  usuario_email: string | null; created_at: string; resultado?: string | null; medio_valor?: string | null;
 };
 
 export type CasoCampos = Partial<Pick<Fila,

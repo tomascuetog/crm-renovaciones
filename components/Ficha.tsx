@@ -14,15 +14,22 @@ const COLOR_SIT: Record<string, React.CSSProperties> = {
   'Al día · pago a imputar': { background: 'var(--ok-soft)', color: 'var(--ok)' },
   'Renovó': { background: 'var(--ok-soft)', color: 'var(--ok)' },
   'Por vencer': { background: 'var(--warn-soft)', color: 'var(--warn)' },
+  'Sin padrón': { background: 'var(--track)', color: 'var(--ink2)' },
 };
-const COLOR_EV: Record<string, string> = { contacto: 'var(--accent)', contacto_editado: 'var(--accent)', contacto_borrado: 'var(--faint)', caso: 'var(--s2)', datos: 'var(--faint)', alta: 'var(--teal)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
+const COLOR_EV: Record<string, string> = { contacto: 'var(--accent)', contacto_editado: 'var(--accent)', contacto_borrado: 'var(--faint)', caso: 'var(--s2)', datos: 'var(--faint)', alta: 'var(--teal)', llamados: 'var(--accent)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
 
 function describir(ev: Evento): string {
   const d = ev.detalle ?? {};
   if (ev.tipo === 'contacto') return `Contacto por ${d.canal} el ${fmtFecha(d.fecha as string)}` + (d.comentario ? `: «${d.comentario}»` : '');
   if (ev.tipo === 'contacto_editado') return `Contacto editado (${d.canal}, ${fmtFecha(d.fecha as string)})` + (d.comentario ? `: «${d.comentario}»` : '');
   if (ev.tipo === 'contacto_borrado') return `Se borró el contacto por ${d.canal} del ${fmtFecha(d.fecha as string)}`;
-  if (ev.tipo === 'alta') return 'Alta desde importación' + (d.archivo ? ` (${d.archivo})` : '');
+  if (ev.tipo === 'alta') return 'Alta desde importación' + (d.archivo ? ` (${d.archivo})` : '') + (d.situacion ? ` · ${d.situacion}` : '');
+  if (ev.tipo === 'llamados') {
+    const p: string[] = [];
+    if (d.fecha) p.push(`Llamado del ${fmtFecha(d.fecha as string)}` + (d.resultado ? ` · ${d.resultado}` : '') + (d.comentario ? `: «${d.comentario}»` : ''));
+    if (d.boletas) p.push(`${d.boletas} boleta${Number(d.boletas) > 1 ? 's' : ''} BUI/SICBA${d.pagada ? ' (pagada según el padrón)' : ''}`);
+    return 'Desde la planilla de llamados · ' + (p.join(' · ') || 'datos de contacto');
+  }
   if (ev.tipo === 'vigente') return `Pasó a vigente en el export · vence ${fmtFecha(d.vencimiento as string)}` + (d.con_boleta_crm ? ' · pagó con boleta del CRM' : ' · pagó por otro canal');
   if (ev.tipo === 'datos') {
     const campos = Object.keys(d).map((k) => ({ telefono: 'teléfono', email: 'mail', domicilio: 'domicilio' }[k] ?? k));
@@ -236,7 +243,7 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
                     {contactos.map((c) => (
                       <li key={c.id}>
                         <div className="ch">
-                          <span><b>{c.canal}</b> · {fmtFecha(c.fecha)}</span>
+                          <span><b>{c.canal}</b> · {fmtFecha(c.fecha)}{c.resultado && <> · <span className="pill" style={{ background: 'var(--track)', color: 'var(--ink2)', fontSize: 11.5, padding: '1px 8px' }}>{c.resultado}</span></>}{c.medio_valor && <span className="muted"> · {c.medio_valor}</span>}</span>
                           {borrando === c.id
                             ? <span className="cq">¿Borrar? <button type="button" className="linkbtn crit" onClick={() => borrarContacto(c)}>Sí</button> · <button type="button" className="linkbtn" onClick={() => setBorrando(null)}>No</button></span>
                             : <button type="button" className="linkbtn" aria-label={`Borrar contacto del ${fmtFecha(c.fecha)}`} onClick={() => setBorrando(c.id)}>Borrar</button>}
