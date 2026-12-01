@@ -14,20 +14,22 @@ type Tab = {
 };
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-const ANT_COLOR = ['var(--s3)', 'var(--s2)', 'var(--teal)', 'var(--ink)'];
+const ANT_COLOR = ['var(--s3)', 'var(--s2)', 'var(--teal)', 'var(--ocre)', 'var(--warn)', 'var(--ink)'];
 
 export default async function Tablero({ searchParams }: { searchParams: Promise<{ cem?: string; tra?: string }> }) {
   const sp = await searchParams;
   const sb = await supabaseServer();
-  const [{ data: cems }, { data: tras }, { data, error }] = await Promise.all([
+  const [{ data: cems }, { data: tras }, { data, error }, { data: aniosCob }] = await Promise.all([
     sb.from('cementerio').select('id,nombre').order('nombre'),
     sb.from('tramite_tipo').select('id,nombre').order('nombre'),
     sb.rpc('tablero', { p_cementerio: sp.cem ? Number(sp.cem) : null, p_tramite: sp.tra ? Number(sp.tra) : null }),
+    sb.rpc('anios_cobrables'),
   ]);
   if (error || !data) return <div className="alert crit">No se pudo cargar el tablero: {error?.message}</div>;
   const t = data as Tab;
 
   const anio = new Date().getFullYear();
+  const anios = (aniosCob as number | null) ?? 5;
   const mesActual = new Date().getMonth() + 1;
   const pct = t.deuda_inicio_anio > 0 ? (t.ingresos_anio / t.deuda_inicio_anio) * 100 : 0;
   const maxCem = Math.max(1, ...t.por_cementerio.map((c) => Number(c.deuda)));
@@ -88,6 +90,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
             </div>
           ))}
           <h3 style={{ fontSize: 14, margin: '18px 0 6px' }}>Antigüedad de la deuda</h3>
+          <p className="muted" style={{ margin: '0 0 6px', fontSize: 12.5 }}>Por años de atraso. Se cobran como máximo los últimos {anios} años: lo anterior no suma a la deuda.</p>
           <div className="comp">
             {t.antiguedad.map((a) => <span key={a.orden} title={a.nombre} style={{ width: `${(Number(a.ubicaciones) / totAnt) * 100}%`, background: ANT_COLOR[a.orden - 1] }} />)}
           </div>

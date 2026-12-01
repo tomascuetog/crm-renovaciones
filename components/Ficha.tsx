@@ -115,9 +115,10 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
 
   const [bg, fg] = colorEstado[f.estado_final] ?? colorEstado['Pendiente'];
   const monto = esVenc || f.periodos === 0 ? f.tarifa : f.deuda;
+  const noCobrables = Math.max((f.periodos_total ?? f.periodos) - f.periodos, 0);
   const periodos = f.vencimiento
     ? (f.periodos > 0
-      ? Array.from({ length: f.periodos }, (_, i) => ({ desde: sumarAnios(f.vencimiento!, i), hasta: sumarAnios(f.vencimiento!, i + 1), estado: 'Adeudado' }))
+      ? Array.from({ length: f.periodos }, (_, i) => ({ desde: sumarAnios(f.vencimiento!, noCobrables + i), hasta: sumarAnios(f.vencimiento!, noCobrables + i + 1), estado: 'Adeudado' }))
       : [{ desde: f.vencimiento, hasta: sumarAnios(f.vencimiento, 1), estado: 'A facturar' }])
     : [];
 
@@ -159,6 +160,7 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
                     ))}
                   </tbody>
                 </table>
+                {noCobrables > 0 && <p style={{ marginTop: 6, fontSize: 13 }}>Vencido desde el {fmtFecha(f.vencimiento)}: {noCobrables} {noCobrables === 1 ? 'período anterior no se cobra' : 'períodos anteriores no se cobran'} (más de {f.periodos} años).</p>}
                 <p className="muted" style={{ marginTop: 6 }}>Sin intereses: cada período se cobra a la tarifa vigente{f.ut_anual ? ` (${Number(f.ut_anual).toLocaleString('es-AR')} UT por año, ${f.tramite.toLowerCase()} fila ${f.fila})` : ''}.</p>
                 <dl style={{ display: 'grid', gridTemplateColumns: '170px minmax(0,1fr)', gap: '4px 10px', fontSize: 13.5, margin: '10px 0 0' }}>
                   {f.fallecidos && <><dt className="muted">Fallecido{(f.cant_fallecidos ?? 1) > 1 ? 's' : ''}</dt><dd style={{ margin: 0 }}>{f.fallecidos}</dd></>}

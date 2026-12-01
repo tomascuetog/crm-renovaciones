@@ -4,7 +4,7 @@ export type Fila = {
   tramite_tipo_id: number; tramite: string; vencimiento: string | null; dias: number | null;
   titular_id: string | null; apellido: string | null; nombre: string | null; dni: string | null;
   email: string | null; telefono: string | null; domicilio: string | null;
-  tarifa: number; periodos: number; deuda: number;
+  tarifa: number; periodos: number; deuda: number; periodos_total?: number | null;
   contactado: boolean; contacto_canal: string | null; contacto_fecha: string | null;
   quiere_pagar: boolean; boleta_emitida: boolean; boleta_fecha: string | null;
   pagado: boolean; pago_fecha: string | null; estado_final: string; nota: string | null;

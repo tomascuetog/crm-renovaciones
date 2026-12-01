@@ -1,6 +1,6 @@
 import { supabaseServer } from '@/lib/supabase/server';
 import { fmtFecha, fmtPesos, hoyISO } from '@/lib/format';
-import { FormDesafectar, FormTramite, FormUT } from './Formularios';
+import { FormCobrables, FormDesafectar, FormTramite, FormUT } from './Formularios';
 
 type UT = { trimestre: string; desde: string; hasta: string; valor: number; norma: string | null };
 type TL = { id: number; articulo: string; item: string; concepto: string; alcance: string; base_cobro: string; ut: number | null; aplica: string };
@@ -26,12 +26,13 @@ function siguienteTrimestre(ult?: UT) {
 
 export default async function Tarifas() {
   const sb = await supabaseServer();
-  const [{ data: uts }, { data: ley }, { data: par }, { data: tramites }, { data: tarifas }] = await Promise.all([
+  const [{ data: uts }, { data: ley }, { data: par }, { data: tramites }, { data: tarifas }, { data: parCob }] = await Promise.all([
     sb.from('unidad_tarifaria').select('trimestre,desde,hasta,valor,norma').order('desde', { ascending: false }),
     sb.from('tarifa_ley').select('id,articulo,item,concepto,alcance,base_cobro,ut,aplica').order('id'),
     sb.from('parametro').select('valor').eq('clave', 'anios_desafectar').maybeSingle(),
     sb.from('tramite_tipo').select('id,nombre,duracion_meses').order('nombre'),
     sb.from('tarifa').select('id,tramite_tipo_id,monto,vigente_desde,resolucion').order('vigente_desde', { ascending: false }),
+    sb.from('parametro').select('valor').eq('clave', 'anios_cobrables').maybeSingle(),
   ]);
   const hoy = hoyISO();
   const lista = (uts ?? []) as UT[];
@@ -75,6 +76,7 @@ export default async function Tarifas() {
         </section>
         <aside className="sec" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <FormUT sugerido={siguienteTrimestre(ultima)} />
+          <FormCobrables valor={parCob?.valor ?? null} />
           <FormDesafectar valor={par?.valor ?? null} />
         </aside>
       </div>

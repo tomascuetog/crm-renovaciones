@@ -45,7 +45,7 @@ export default function ImportarDgceme() {
   const [filas, setFilas] = useState<Fila[]>([]);
   const [faltan, setFaltan] = useState<string[]>([]);
   const [cems, setCems] = useState<Record<string, boolean>>({});
-  const [corte, setCorte] = useState(hoyISO());
+  const [corte, setCorte] = useState('');
   const [resumen, setResumen] = useState<(Resumen & { renovaron: number }) | null>(null);
   const [hecho, setHecho] = useState('');
   const [trabajando, setTrabajando] = useState('');
@@ -174,7 +174,7 @@ export default function ImportarDgceme() {
                 ))}
               </div>
             </div>
-            <label className="fld">Fecha de corte de la base<input type="date" value={corte} max={hoyISO()} onChange={(e) => setCorte(e.target.value)} /></label>
+            <label className="fld">Fecha de corte de la base<input type="date" required value={corte} max={hoyISO()} onChange={(e) => setCorte(e.target.value)} /></label>
             <p className="muted" style={{ margin: 0 }}>Al confirmar, los nichos de estos cementerios que estaban en el CRM y no vienen en este archivo quedan como «Renovó».</p>
           </div>
         )}
@@ -187,7 +187,7 @@ export default function ImportarDgceme() {
         {trabajando && <div className="alert" role="status">{trabajando}</div>}
         <div style={{ display: 'flex', gap: 10, margin: '12px 0', flexWrap: 'wrap' }}>
           <button className="btn" disabled={!elegidas.length || faltan.length > 0 || !!trabajando} onClick={() => procesar(false)}>Analizar {elegidas.length ? fmtNum(elegidas.length) + ' nichos' : ''}</button>
-          <button className="btn primary" disabled={!resumen || !!hecho || !!trabajando} onClick={() => procesar(true)}>Confirmar importación</button>
+          <button className="btn primary" disabled={!resumen || !corte || !!hecho || !!trabajando} title={corte ? undefined : "Elegí la fecha de corte de la base"} onClick={() => procesar(true)}>Confirmar importación</button>
           {resumen && resumen.errores.length > 0 && <button className="btn ghost" onClick={descargarErrores}>Descargar errores ({resumen.errores.length})</button>}
         </div>
         {hecho && <div className="alert ok" role="status">{hecho}</div>}

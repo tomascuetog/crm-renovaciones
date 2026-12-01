@@ -145,7 +145,7 @@ export default function Lista({ modo }: { modo: Modo }) {
             const monto = esVenc ? f.tarifa : f.deuda;
             const sub = esVenc
               ? `Vence ${fmtFecha(f.vencimiento)} · en ${f.dias} d`
-              : `${f.periodos} ${f.periodos === 1 ? 'año' : 'años'} · ${f.tipo}`;
+              : `${f.periodos} ${f.periodos === 1 ? 'año' : 'años'}${(f.periodos_total ?? 0) > f.periodos ? ` (atraso ${f.periodos_total})` : ''} · ${f.tipo}`;
             return (
               <tr key={f.id} onClick={(e) => abrirFila(e, f)}>
                 <td>

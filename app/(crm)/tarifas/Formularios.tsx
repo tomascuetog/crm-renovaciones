@@ -1,6 +1,6 @@
 'use client';
 import { useActionState } from 'react';
-import { crearTarifa, crearTramite, crearUT, guardarDesafectar } from './acciones';
+import { crearTarifa, crearTramite, crearUT, guardarCobrables, guardarDesafectar } from './acciones';
 
 function Msg({ s }: { s: { error?: string; ok?: string } | null }) {
   if (!s) return null;
@@ -35,6 +35,19 @@ export function FormDesafectar({ valor }: { valor: string | null }) {
       <label className="fld">Años sin pagar<input name="anios" type="number" min={1} max={50} defaultValue={valor ?? ''} placeholder="Sin definir" /></label>
       <Msg s={s} />
       <button className="btn" disabled={pend}>Guardar</button>
+    </form>
+  );
+}
+
+export function FormCobrables({ valor }: { valor: string | null }) {
+  const [s, accion, pend] = useActionState(guardarCobrables, null);
+  return (
+    <form action={accion} className="panel" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <h3>Años que se cobran</h3>
+      <p className="muted" style={{ margin: 0 }}>La deuda se cobra hasta esta cantidad de años hacia atrás. Los períodos más viejos no suman a la deuda, pero el atraso real se sigue viendo.</p>
+      <label className="fld">Años hacia atrás<input name="anios" type="number" min={1} max={50} required defaultValue={valor ?? '5'} /></label>
+      <Msg s={s} />
+      <button className="btn" disabled={pend}>{pend ? 'Recalculando…' : 'Guardar'}</button>
     </form>
   );
 }

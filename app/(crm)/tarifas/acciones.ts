@@ -31,6 +31,16 @@ export async function guardarDesafectar(_: Estado, form: FormData): Promise<Esta
   return { ok: anios === null ? 'Sin límite: ningún nicho pasa a «Para desafectar».' : `Listo: los nichos con más de ${anios} años sin pagar pasan a «Para desafectar».` };
 }
 
+export async function guardarCobrables(_: Estado, form: FormData): Promise<Estado> {
+  const sb = await supabaseServer();
+  const anios = Number(String(form.get('anios') ?? '').trim());
+  if (!Number.isInteger(anios) || anios < 1 || anios > 50) return { error: 'Poné un número entero de años (1 a 50).' };
+  const { error } = await sb.from('parametro').update({ valor: String(anios), updated_at: new Date().toISOString() }).eq('clave', 'anios_cobrables');
+  if (error) return { error: error.message };
+  revalidatePath('/', 'layout');
+  return { ok: `Listo: se cobran los últimos ${anios} años de cada nicho. La deuda ya está recalculada.` };
+}
+
 export async function crearTarifa(_: Estado, form: FormData): Promise<Estado> {
   const sb = await supabaseServer();
   const tramite = Number(form.get('tramite'));
