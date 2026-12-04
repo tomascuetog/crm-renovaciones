@@ -9,7 +9,7 @@ type Celda = string | number | boolean | Date | null;
 type Fila = Record<string, string>;
 type Resumen = {
   filas: number; nuevos: number; actualizados: number; vto_avanzo: number; reaparecen: number;
-  deudores: number; por_vencer: number; pago_a_imputar: number; sin_contacto: number;
+  deudores: number; por_vencer: number; pago_a_imputar: number; sin_contacto: number; con_sicba: number;
   errores: { fila: number; id?: string; error: string }[];
 };
 
@@ -22,6 +22,8 @@ const COLS: Record<string, string> = {
   mail: 'Mail', mail_usable: 'Mail usable', domicilio: 'Domicilio', cp: 'CP', localidad: 'Localidad', observacion: 'Observación datos',
 };
 const OBLIGATORIAS = ['id', 'cementerio', 'ubicacion', 'fecha_vto'];
+// Número de trámite SICBA a pagar (Trámite Emisor de la boleta): columna opcional, con cualquiera de estos nombres
+const ALIAS_SICBA = ['sicba', 'nro sicba', 'n° sicba', 'numero sicba', 'tramite sicba', 'tramite emisor', 'nro tramite', 'n° tramite', 'numero tramite', 'tramite'];
 const LOTE = 300;
 // Mails de relleno que la base marca como usables
 const RELLENO = /^(no|sin)[._-]?(declara|posee|tiene|informa|mail|correo|dato|aporta|registra|figura)|^(nodeclara|noposee|notiene|noinforma|sinmail|nomail|ninguno)@/i;
@@ -70,6 +72,7 @@ export default function ImportarDgceme() {
       const cab = crudo[iCab].map((c) => norm(txt(c)));
       const idx: Record<string, number> = {};
       Object.entries(COLS).forEach(([k, h]) => { idx[k] = cab.findIndex((c) => c === norm(h) || c.startsWith(norm(h))); });
+      idx.sicba = ALIAS_SICBA.map((a) => cab.findIndex((c) => c === a)).find((i) => i >= 0) ?? -1;
       setFaltan(OBLIGATORIAS.filter((k) => idx[k] < 0).map((k) => COLS[k]));
       const salida: Fila[] = [];
       for (const r of crudo.slice(iCab + 1)) {
@@ -84,7 +87,7 @@ export default function ImportarDgceme() {
           apellido: txt(get('apellido')), nombre: txt(get('nombre')), tipo_doc: txt(get('tipo_doc')), nro_doc: txt(get('nro_doc')),
           estado_dni: txt(get('estado_dni')), telefono: txt(get('telefono')), tel_usable: txt(get('tel_usable')),
           mail, mail_usable: RELLENO.test(mail) ? 'No' : txt(get('mail_usable')),
-          domicilio: txt(get('domicilio')), cp: txt(get('cp')), localidad: txt(get('localidad')), observacion: txt(get('observacion')),
+          domicilio: txt(get('domicilio')), cp: txt(get('cp')), localidad: txt(get('localidad')), observacion: txt(get('observacion')), sicba: idx.sicba >= 0 ? txt(get('sicba')).replace(/\.0+$/, '') : '',
         });
       }
       setFilas(salida);
@@ -105,13 +108,13 @@ export default function ImportarDgceme() {
       if (error || !data) { setError('No se pudo registrar el corte: ' + error?.message); return; }
       corteId = data.id;
     }
-    const tot: Resumen = { filas: 0, nuevos: 0, actualizados: 0, vto_avanzo: 0, reaparecen: 0, deudores: 0, por_vencer: 0, pago_a_imputar: 0, sin_contacto: 0, errores: [] };
+    const tot: Resumen = { filas: 0, nuevos: 0, actualizados: 0, vto_avanzo: 0, reaparecen: 0, deudores: 0, por_vencer: 0, pago_a_imputar: 0, sin_contacto: 0, con_sicba: 0, errores: [] };
     for (let i = 0; i < elegidas.length; i += LOTE) {
       setTrabajando(`${aplicar ? 'Importando' : 'Analizando'} ${fmtNum(Math.min(i + LOTE, elegidas.length))} de ${fmtNum(elegidas.length)}…`);
       const { data, error } = await sb.rpc('importar_dgceme', { filas: elegidas.slice(i, i + LOTE), p_aplicar: aplicar, p_corte: corteId });
       if (error) { setError(`Error en el lote ${i / LOTE + 1}: ${error.message}. Lo importado hasta acá queda guardado; podés volver a importar el archivo, no se duplica.`); setTrabajando(''); return; }
       const d = data as Resumen;
-      (['filas', 'nuevos', 'actualizados', 'vto_avanzo', 'reaparecen', 'deudores', 'por_vencer', 'pago_a_imputar', 'sin_contacto'] as const).forEach((k) => { tot[k] += d[k]; });
+      (['filas', 'nuevos', 'actualizados', 'vto_avanzo', 'reaparecen', 'deudores', 'por_vencer', 'pago_a_imputar', 'sin_contacto', 'con_sicba'] as const).forEach((k) => { tot[k] += d[k] ?? 0; });
       tot.errores.push(...d.errores.map((e) => ({ ...e, fila: e.fila + i })));
     }
     // Los que estaban en el CRM y no vinieron en esta base: renovaron
@@ -148,6 +151,7 @@ export default function ImportarDgceme() {
     { k: 'Nichos nuevos en el CRM', v: resumen.nuevos, s: `${fmtNum(resumen.actualizados)} ya estaban y se actualizan`, c: 'var(--accent)' },
     { k: 'Renovaron', v: resumen.renovaron, s: 'Estaban en el corte anterior y ya no figuran', c: 'var(--teal)' },
     { k: 'Sin teléfono ni mail', v: resumen.sin_contacto, s: 'Sin un medio de contacto usable', c: 'var(--faint)' },
+    { k: 'Con número SICBA', v: resumen.con_sicba, s: resumen.con_sicba ? 'Trámite emisor para generar la boleta' : 'El archivo no trae la columna del trámite SICBA', c: 'var(--s2)' },
   ] : [];
 
   return (
