@@ -4,7 +4,7 @@ import { supabaseServer } from '@/lib/supabase/server';
 import { fmtCorto, fmtNum } from '@/lib/format';
 
 type Tab = {
-  total_deuda: number; total_periodos: number; total_deudores: number; ubicaciones_deudoras: number; pagados_sin_conciliar: number;
+  total_deuda: number; deuda_reciente: number; ubicaciones_recientes: number; total_periodos: number; total_deudores: number; ubicaciones_deudoras: number; pagados_sin_conciliar: number;
   ingresos_anio: number; boletas_pagadas_anio: number; deuda_inicio_anio: number; deuda_inicio_estimada: boolean;
   por_cementerio: { nombre: string; deuda: number; ubicaciones: number }[];
   antiguedad: { orden: number; nombre: string; ubicaciones: number; deuda: number }[];
@@ -72,8 +72,11 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
       <section className="kpis" aria-label="Indicadores">
         <div className="kpi lead">
           <div className="k">Deuda · últimos {anios} años</div>
-          <div className="v">{fmtCorto(t.total_deuda)}</div>
-          <div className="s">{fmtNum(t.total_periodos)} períodos cobrables · {fmtNum(t.ubicaciones_deudoras)} ubicaciones</div>
+          <div className="v">{fmtCorto(t.deuda_reciente)}</div>
+          <div className="s">{fmtNum(t.ubicaciones_recientes)} ubicaciones con hasta {anios} años de atraso</div>
+          <div className="s" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--line)' }}>
+            Con las de más atraso: <b>{fmtCorto(t.total_deuda)}</b> · {fmtNum(t.ubicaciones_deudoras)} ubicaciones (se cobran sus últimos {anios} años)
+          </div>
         </div>
         <div className="kpi"><div className="k">Total deudores</div><div className="v">{fmtNum(t.total_deudores)}</div>
           <div className="s">{t.pagados_sin_conciliar > 0 ? `${fmtNum(t.pagados_sin_conciliar)} pagados a confirmar en el próximo export` : 'Titulares con al menos un período impago'}</div></div>

@@ -24,6 +24,19 @@ function CeldaTexto({ valor, etiqueta, tipo, onGuardar }: { valor: string | null
   );
 }
 
+// Fecha del último envío, con color según cuánto pasó: hoy / esta semana / antes / nunca
+function Envio({ etiqueta, fecha }: { etiqueta: string; fecha?: string | null }) {
+  if (!fecha) return <><span className="envk">{etiqueta}</span><span className="env nunca">nunca</span></>;
+  const d = Math.floor((Date.now() - new Date(fecha).getTime()) / 86400000);
+  const cuando = d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} d`;
+  return (
+    <>
+      <span className="envk">{etiqueta}</span>
+      <span className={'env ' + (d < 7 ? 'reciente' : 'viejo')} title={`Enviado el ${new Date(fecha).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}`}>{cuando}</span>
+    </>
+  );
+}
+
 export default function Lista({ modo }: { modo: Modo }) {
   const sb = useMemo(() => supabaseBrowser(), []);
   const [filas, setFilas] = useState<Fila[]>([]);
@@ -33,6 +46,9 @@ export default function Lista({ modo }: { modo: Modo }) {
   const [qDeb, setQDeb] = useState('');
   const [estado, setEstado] = useState('Todos');
   const [rango, setRango] = useState(90);
+  const [fBoleta, setFBoleta] = useState<'todos' | 'sin_enviar' | 'enviada'>('todos');
+  const [fRecord, setFRecord] = useState<'todos' | 'nunca' | 'mas_7' | 'mas_30' | 'ult_7'>('todos');
+  const [progreso, setProgreso] = useState('');
   const [cargando, setCargando] = useState(true);
   const [abierta, setAbierta] = useState<Fila | null>(null);
   const [contactoDe, setContactoDe] = useState<Fila | null>(null);
@@ -59,6 +75,12 @@ export default function Lista({ modo }: { modo: Modo }) {
     if (modo === 'deudores') query = query.in('situacion', ['Deudor', 'Para desafectar']).order('deuda', { ascending: false });
     else query = query.gte('dias', 0).lte('dias', rango).order('dias', { ascending: true });
     if (estado !== 'Todos') query = query.eq('estado_final', estado);
+    if (fBoleta === 'sin_enviar') query = query.is('ult_boleta_envio', null);
+    if (fBoleta === 'enviada') query = query.not('ult_boleta_envio', 'is', null);
+    if (fRecord === 'nunca') query = query.is('ult_recordatorio', null);
+    if (fRecord === 'mas_7') query = query.gte('dias_desde_recordatorio', 7);
+    if (fRecord === 'mas_30') query = query.gte('dias_desde_recordatorio', 30);
+    if (fRecord === 'ult_7') query = query.lt('dias_desde_recordatorio', 7);
     if (qDeb) {
       const s = qDeb.replace(/[%,()]/g, ' ');
       query = query.or(`apellido.ilike.%${s}%,nombre.ilike.%${s}%,dni.ilike.%${s.replace(/\D/g, '') || s}%,id_externo.ilike.%${s}%`);
@@ -68,11 +90,11 @@ export default function Lista({ modo }: { modo: Modo }) {
     setFilas((data as Fila[]) ?? []);
     setTotal(count ?? 0);
     setCargando(false);
-  }, [sb, modo, rango, estado, qDeb, pagina, avisar]);
+  }, [sb, modo, rango, estado, qDeb, pagina, avisar, fBoleta, fRecord]);
 
   useEffect(() => { cargar(); }, [cargar]);
   // Al cambiar el filtro se limpia la selección
-  useEffect(() => { setSel(new Set()); setTodos(false); }, [modo, rango, estado, qDeb]);
+  useEffect(() => { setSel(new Set()); setTodos(false); }, [modo, rango, estado, qDeb, fBoleta, fRecord]);
 
   const refrescarFila = useCallback(async (id: string) => {
     const { data } = await sb.from('v_ubicacion').select('*').eq('id', id).single();
@@ -109,20 +131,32 @@ export default function Lista({ modo }: { modo: Modo }) {
   // Pone en cola boletas o recordatorios (para los nichos marcados o para todos los del filtro)
   const encolar = useCallback(async (p: Pedido) => {
     setEnviando(true);
-    const { data, error } = await sb.rpc('encolar_envios', {
-      p_tipo: p.tipo, p_ids: p.ids, p_filtro: p.ids ? null : { modo, estado, q: qDeb, rango },
-    });
-    setEnviando(false); setPedido(null);
-    if (error) { avisar('No se pudo generar: ' + error.message, true); return; }
-    const r = data as ResultadoEnvio;
+    const filtro = { modo, estado, q: qDeb, rango, boleta: fBoleta, record: fRecord };
+    const tot: ResultadoEnvio = { lote: '', seleccionados: 0, encolados: 0, sin_destino: 0, ya_en_cola: 0, sin_boleta: 0 };
+    let lote: string | null = null; let desde: string | null = null;
+    // Para «todos los del filtro» se procesa de a tramos de 4.000, mostrando el avance
+    for (let vuelta = 0; vuelta < 200; vuelta++) {
+      if (!p.ids) setProgreso(`Generando… ${fmtNum(tot.seleccionados)} de ${fmtNum(p.cantidad)}`);
+      const { data, error } = await sb.rpc('encolar_envios', {
+        p_tipo: p.tipo, p_ids: p.ids, p_filtro: p.ids ? null : filtro, p_lote: lote, p_desde: desde,
+      });
+      if (error) { setEnviando(false); setPedido(null); setProgreso(''); avisar('No se pudo generar: ' + error.message, true); return; }
+      const r = data as ResultadoEnvio & { ultimo: string | null; mas: boolean };
+      lote = r.lote; desde = r.ultimo;
+      tot.lote = r.lote; tot.seleccionados += r.seleccionados; tot.encolados += r.encolados;
+      tot.sin_destino += r.sin_destino; tot.ya_en_cola += r.ya_en_cola; tot.sin_boleta += r.sin_boleta;
+      if (!r.mas) break;
+    }
+    setEnviando(false); setPedido(null); setProgreso('');
     const [uno, varios] = NOMBRE_ENVIO[p.tipo];
-    const partes = [`${fmtNum(r.encolados)} ${r.encolados === 1 ? uno : varios} en cola`];
-    if (r.ya_en_cola) partes.push(`${fmtNum(r.ya_en_cola)} ya estaban`);
-    if (r.sin_destino) partes.push(`${fmtNum(r.sin_destino)} sin mail ni teléfono`);
+    const partes = [`${fmtNum(tot.encolados)} ${tot.encolados === 1 ? uno : varios} en cola`];
+    if (tot.ya_en_cola) partes.push(`${fmtNum(tot.ya_en_cola)} ya se habían mandado hoy`);
+    if (tot.sin_destino) partes.push(`${fmtNum(tot.sin_destino)} sin mail ni teléfono`);
     avisar(partes.join(' · '));
-    setUltimoLote({ r, tipo: p.tipo });
+    setUltimoLote({ r: tot, tipo: p.tipo });
     setSel(new Set()); setTodos(false);
-  }, [sb, modo, estado, qDeb, rango, avisar]);
+    cargar();
+  }, [sb, modo, estado, qDeb, rango, fBoleta, fRecord, avisar, cargar]);
 
   const pedir = useCallback((tipo: TipoEnvio, ids: string[] | null, cantidad: number) => {
     if (cantidad === 1 && ids) encolar({ tipo, ids, cantidad });
@@ -173,6 +207,22 @@ export default function Lista({ modo }: { modo: Modo }) {
             <option>Todos</option>{ESTADOS.map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
+        {!esVenc && (
+          <label className="f">Boleta
+            <select value={fBoleta} onChange={(e) => { setFBoleta(e.target.value as typeof fBoleta); setPagina(0); }}>
+              <option value="todos">Todas</option><option value="sin_enviar">Sin enviar</option><option value="enviada">Enviada</option>
+            </select>
+          </label>
+        )}
+        <label className="f">Último recordatorio
+          <select value={fRecord} onChange={(e) => { setFRecord(e.target.value as typeof fRecord); setPagina(0); }}>
+            <option value="todos">Todos</option>
+            <option value="nunca">Nunca</option>
+            <option value="mas_7">Hace 7 días o más (o nunca)</option>
+            <option value="mas_30">Hace 30 días o más (o nunca)</option>
+            <option value="ult_7">En los últimos 7 días</option>
+          </select>
+        </label>
         {esVenc && (
           <div className="seg" role="group" aria-label="Vencen en">
             {[30, 60, 90].map((d) => <button key={d} type="button" aria-pressed={rango === d} onClick={() => { setRango(d); setPagina(0); }}>{d} días</button>)}
@@ -207,15 +257,15 @@ export default function Lista({ modo }: { modo: Modo }) {
 
       <table className="lista" style={{ marginTop: 6 }}>
         <colgroup>
-          <col style={{ width: '3%' }} /><col style={{ width: '13%' }} /><col style={{ width: '12%' }} /><col style={{ width: '9%' }} /><col style={{ width: '12%' }} />
-          <col style={{ width: '13%' }} /><col style={{ width: '5%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '13%' }} />
+          <col style={{ width: '3%' }} /><col style={{ width: '13%' }} /><col style={{ width: '11%' }} /><col style={{ width: '9%' }} /><col style={{ width: '11%' }} />
+          <col style={{ width: '12%' }} /><col style={{ width: '5%' }} /><col style={{ width: '7%' }} /><col style={{ width: '7%' }} /><col style={{ width: '11%' }} /><col style={{ width: '11%' }} />
         </colgroup>
         <thead>
           <tr>
             <th className="c"><input type="checkbox" aria-label="Marcar toda la página" checked={todos || paginaMarcada} disabled={todos} onChange={marcarPagina} /></th>
             <th>Titular</th><th>Ubicación</th><th className="r">{esVenc ? 'A facturar' : 'Deuda'}</th><th>Teléfono · mail</th>
             <th>Contactos<small>último · comentario</small></th><th className="c">Quiere pagar</th>
-            <th>Boleta emitida<small>fecha</small></th><th>Pagado<small>fecha de pago</small></th><th>Estado final</th>
+            <th>Boleta emitida<small>fecha</small></th><th>Pagado<small>fecha de pago</small></th><th>Envíos<small>boleta · recordatorio</small></th><th>Estado final</th>
           </tr>
         </thead>
         <tbody>
@@ -224,7 +274,7 @@ export default function Lista({ modo }: { modo: Modo }) {
             const monto = esVenc ? f.tarifa : f.deuda;
             const sub = esVenc
               ? `Vence ${fmtFecha(f.vencimiento)} · en ${f.dias} d`
-              : `${f.periodos} ${f.periodos === 1 ? 'año' : 'años'}${(f.periodos_total ?? 0) > f.periodos ? ` (atraso ${f.periodos_total})` : ''} · ${f.tipo}`;
+              : `${f.periodos} ${f.periodos === 1 ? 'año' : 'años'}${(f.periodos_total ?? 0) > f.periodos ? ` · atraso ${f.periodos_total}` : ''}`;
             return (
               <tr key={f.id} onClick={(e) => abrirFila(e, f)} className={todos || sel.has(f.id) ? 'marcada' : undefined}>
                 <td className="c"><input type="checkbox" aria-label={`Marcar ${f.apellido ?? f.id_externo}`} checked={todos || sel.has(f.id)} disabled={todos} onChange={() => marcar(f.id)} /></td>
@@ -263,6 +313,12 @@ export default function Lista({ modo }: { modo: Modo }) {
                   <div className="stage">
                     <div className="top"><input type="checkbox" aria-label="Pagado" checked={f.pagado} onChange={() => guardarCaso(f, { pagado: !f.pagado })} />{!f.pagado && <span className="nd">—</span>}</div>
                     {f.pagado && <input className="mini" type="date" aria-label="Fecha de pago" value={f.pago_fecha ?? ''} onChange={(e) => e.target.value && guardarCaso(f, { pago_fecha: e.target.value })} />}
+                  </div>
+                </td>
+                <td>
+                  <div className="envios">
+                    {!esVenc && <Envio etiqueta="Boleta" fecha={f.ult_boleta_envio} />}
+                    <Envio etiqueta="Record." fecha={f.ult_recordatorio} />
                   </div>
                 </td>
                 <td>
@@ -307,7 +363,7 @@ export default function Lista({ modo }: { modo: Modo }) {
               Se manda por mail si el titular tiene uno válido y, si no, por WhatsApp. Los que ya estaban en cola no se repiten.</p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button type="button" className="btn ghost" disabled={enviando} onClick={() => setPedido(null)}>Cancelar</button>
-              <button type="button" className="btn primary" disabled={enviando} onClick={() => encolar(pedido)}>{enviando ? 'Generando…' : 'Confirmar'}</button>
+              <button type="button" className="btn primary" disabled={enviando} onClick={() => encolar(pedido)}>{enviando ? (progreso || 'Generando…') : 'Confirmar'}</button>
             </div>
           </div>
         </div>

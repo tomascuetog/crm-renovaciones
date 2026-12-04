@@ -176,3 +176,30 @@ table.lista tr.marcada td { background: var(--selbg); }
 .esqueleto { background: linear-gradient(90deg, var(--track) 0%, color-mix(in srgb, var(--track) 40%, white) 50%, var(--track) 100%); background-size: 200% 100%; animation: brillo 1.2s ease-in-out infinite; border: 0; }
 @keyframes brillo { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .esqueleto { animation: none; } }
+
+/* Lista: todas las celdas alineadas arriba, sobre la misma primera línea */
+table.lista td { vertical-align: top; padding-top: 10px; padding-bottom: 10px; line-height: 20px; }
+table.lista td > *:first-child { margin-top: 0; }
+table.lista input[type="checkbox"] { width: 16px; height: 16px; margin: 2px 0 0; vertical-align: top; }
+table.lista .nm { width: 100%; max-width: 100%; line-height: 20px; }
+table.lista .code { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 18px; vertical-align: top; }
+table.lista .sub2 { line-height: 16px; margin-top: 2px; }
+table.lista .ed { display: block; height: 20px; line-height: 18px; padding: 0 6px; margin-left: -6px; width: calc(100% + 6px); }
+table.lista .ed + .ed { margin-top: 2px; }
+table.lista .stage .top { min-height: 20px; }
+table.lista .ultc { line-height: 20px; }
+table.lista select.estado { height: 28px; margin-top: -4px; }
+/* Envíos: último envío de boleta y de recordatorio */
+.envios { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.env { display: inline-flex; gap: 4px; align-items: baseline; font-size: 12px; line-height: 18px; padding: 0 7px; border-radius: 999px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.env b { font-weight: 700; }
+.env small { color: inherit; opacity: .75; }
+.env.nunca { background: var(--track); color: var(--faint); }
+.env.reciente { background: color-mix(in srgb, var(--ocre) 22%, white); color: color-mix(in srgb, var(--ocre) 60%, black); }
+.env.viejo { background: color-mix(in srgb, var(--teal) 16%, white); color: var(--teal); }
+.env { white-space: normal; display: inline-block; }
+table.lista .stage .btn.sm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; padding-right: 4px; }
+/* Envíos como mini tabla de dos columnas: etiqueta y cuándo */
+.envios { display: grid; grid-template-columns: auto 1fr; gap: 4px 6px; align-items: center; flex-direction: unset; }
+.envk { font-size: 12px; color: var(--ink2); line-height: 20px; }
+.env { display: inline-block; justify-self: start; white-space: nowrap; font-weight: 600; padding: 0 8px; line-height: 20px; }

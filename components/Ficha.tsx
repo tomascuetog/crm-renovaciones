@@ -139,6 +139,10 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {acciones.map((a, i) => <button key={a.etiqueta} type="button" className={'btn' + (i === 0 ? ' primary' : '')} onClick={a.hacer}>{a.etiqueta}{i === 0 ? ` · ${fmtPesos(monto)}` : ''}</button>)}
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              {!esVenc && <>Boleta enviada: <b>{f.ult_boleta_envio ? fmtFecha(f.ult_boleta_envio.slice(0, 10)) : 'nunca'}</b> · </>}
+              Último recordatorio: <b>{f.ult_recordatorio ? fmtFecha(f.ult_recordatorio.slice(0, 10)) : 'nunca'}</b>
+            </span>
             <button type="button" ref={cerrarRef} className="btn ghost" aria-label="Cerrar" onClick={onClose} style={{ width: 38, fontSize: 18 }}>×</button>
           </div>
         </div>

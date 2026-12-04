@@ -5,6 +5,7 @@ export type Fila = {
   titular_id: string | null; apellido: string | null; nombre: string | null; dni: string | null;
   email: string | null; telefono: string | null; domicilio: string | null;
   tarifa: number; periodos: number; deuda: number; periodos_total?: number | null;
+  ult_boleta_envio?: string | null; ult_recordatorio?: string | null; dias_desde_recordatorio?: number | null;
   contactado: boolean; contacto_canal: string | null; contacto_fecha: string | null;
   quiere_pagar: boolean; boleta_emitida: boolean; boleta_fecha: string | null;
   pagado: boolean; pago_fecha: string | null; estado_final: string; nota: string | null;
