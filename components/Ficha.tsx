@@ -16,7 +16,7 @@ const COLOR_SIT: Record<string, React.CSSProperties> = {
   'Por vencer': { background: 'var(--warn-soft)', color: 'var(--warn)' },
   'Sin padrón': { background: 'var(--track)', color: 'var(--ink2)' },
 };
-const COLOR_EV: Record<string, string> = { contacto: 'var(--accent)', contacto_editado: 'var(--accent)', contacto_borrado: 'var(--faint)', caso: 'var(--s2)', datos: 'var(--faint)', alta: 'var(--teal)', llamados: 'var(--accent)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
+const COLOR_EV: Record<string, string> = { contacto: 'var(--accent)', contacto_editado: 'var(--accent)', contacto_borrado: 'var(--faint)', caso: 'var(--s2)', datos: 'var(--faint)', alta: 'var(--teal)', llamados: 'var(--accent)', boleta_ws: 'var(--ok)', vigente: 'var(--ok)', tarifa: 'var(--ocre)' };
 
 function describir(ev: Evento): string {
   const d = ev.detalle ?? {};
@@ -24,6 +24,7 @@ function describir(ev: Evento): string {
   if (ev.tipo === 'contacto_editado') return `Contacto editado (${d.canal}, ${fmtFecha(d.fecha as string)})` + (d.comentario ? `: «${d.comentario}»` : '');
   if (ev.tipo === 'contacto_borrado') return `Se borró el contacto por ${d.canal} del ${fmtFecha(d.fecha as string)}`;
   if (ev.tipo === 'alta') return 'Alta desde importación' + (d.archivo ? ` (${d.archivo})` : '') + (d.situacion ? ` · ${d.situacion}` : '');
+  if (ev.tipo === 'boleta_ws') return 'Boleta generada en el sistema de boletas' + (d.bui ? ` · BUI ${d.bui}` : d.numero ? ` · N.º ${d.numero}` : '') + (d.cantidad ? ` · ${d.cantidad} período${Number(d.cantidad) > 1 ? 's' : ''}` : '');
   if (ev.tipo === 'llamados') {
     const p: string[] = [];
     if (d.fecha) p.push(`Llamado del ${fmtFecha(d.fecha as string)}` + (d.resultado ? ` · ${d.resultado}` : '') + (d.comentario ? `: «${d.comentario}»` : ''));

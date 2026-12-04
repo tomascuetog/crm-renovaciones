@@ -64,7 +64,7 @@ export default function Lista({ modo }: { modo: Modo }) {
   const avisar = useCallback((t: string, err = false) => {
     setToast({ t, err });
     clearTimeout(tRef.current);
-    tRef.current = setTimeout(() => setToast(null), 3000);
+    tRef.current = setTimeout(() => setToast(null), t.length > 90 ? 9000 : 3500);
   }, []);
 
   useEffect(() => { const h = setTimeout(() => { setQDeb(q.trim()); setPagina(0); }, 300); return () => clearTimeout(h); }, [q]);
@@ -147,12 +147,31 @@ export default function Lista({ modo }: { modo: Modo }) {
       tot.sin_destino += r.sin_destino; tot.ya_en_cola += r.ya_en_cola; tot.sin_boleta += r.sin_boleta;
       if (!r.mas) break;
     }
-    setEnviando(false); setPedido(null); setProgreso('');
     const [uno, varios] = NOMBRE_ENVIO[p.tipo];
-    const partes = [`${fmtNum(tot.encolados)} ${tot.encolados === 1 ? uno : varios} en cola`];
+    const partes: string[] = [];
+    if (p.tipo === 'boleta' && tot.encolados > 0) {
+      // Las boletas se mandan al sistema que las genera, de a tandas
+      const env = { procesados: 0, ok: 0, errores: 0, simulados: 0, simulacion: false, ultimo_error: null as string | null };
+      for (let vuelta = 0; vuelta < 5000; vuelta++) {
+        setProgreso(`Enviando al sistema de boletas… ${fmtNum(env.procesados)} de ${fmtNum(tot.encolados)}`);
+        const resp = await fetch('/api/boletas/enviar', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lote: tot.lote }) });
+        const d = await resp.json().catch(() => ({ error: 'Respuesta inválida del servidor' }));
+        if (!resp.ok) { env.ultimo_error = d.error ?? `Error ${resp.status}`; break; }
+        env.procesados += d.procesados; env.ok += d.ok; env.errores += d.errores; env.simulados += d.simulados;
+        env.simulacion = d.simulacion; if (d.ultimo_error) env.ultimo_error = d.ultimo_error;
+        if (!d.quedan) break;
+      }
+      if (env.simulacion) partes.push(`Modo prueba: ${fmtNum(env.simulados)} ${env.simulados === 1 ? uno : varios} simuladas (falta configurar la dirección del sistema de boletas)`);
+      else partes.push(`${fmtNum(env.ok)} ${env.ok === 1 ? uno : varios} enviadas al sistema de boletas`);
+      if (env.errores) partes.push(`${fmtNum(env.errores)} con error${env.ultimo_error ? ` (${env.ultimo_error})` : ''}`);
+      if (env.procesados < tot.encolados) partes.push(`${fmtNum(tot.encolados - env.procesados)} quedaron pendientes`);
+    } else {
+      partes.push(`${fmtNum(tot.encolados)} ${tot.encolados === 1 ? uno : varios} en cola`);
+    }
     if (tot.ya_en_cola) partes.push(`${fmtNum(tot.ya_en_cola)} ya se habían mandado hoy`);
     if (tot.sin_destino) partes.push(`${fmtNum(tot.sin_destino)} sin mail ni teléfono`);
-    avisar(partes.join(' · '));
+    setEnviando(false); setPedido(null); setProgreso('');
+    avisar(partes.join(' · '), partes.some((x) => x.includes('error')));
     setUltimoLote({ r: tot, tipo: p.tipo });
     setSel(new Set()); setTodos(false);
     cargar();
@@ -360,7 +379,9 @@ export default function Lista({ modo }: { modo: Modo }) {
           <div className="dlg chico" role="dialog" aria-modal="true" aria-labelledby="conf-t" onClick={(e) => e.stopPropagation()}>
             <h2 id="conf-t" style={{ marginTop: 0 }}>{etiquetaEnvio(pedido.tipo)} a {fmtNum(pedido.cantidad)}</h2>
             <p>Se van a poner en cola {fmtNum(pedido.cantidad)} {NOMBRE_ENVIO[pedido.tipo][pedido.cantidad === 1 ? 0 : 1]}{pedido.ids ? '' : ' (todos los del filtro actual)'}.
-              Se manda por mail si el titular tiene uno válido y, si no, por WhatsApp. Los que ya estaban en cola no se repiten.</p>
+              {pedido.tipo === 'boleta'
+                ? 'Por cada nicho se manda al sistema de boletas la fila, el cementerio, la galería, el tipo, el número SICBA, la clave de la tarifa y la cantidad de períodos. A quien ya se le mandó hoy no se le repite.'
+                : 'Se manda por mail si el titular tiene uno válido y, si no, por WhatsApp. A quien ya se le mandó hoy no se le repite.'}</p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button type="button" className="btn ghost" disabled={enviando} onClick={() => setPedido(null)}>Cancelar</button>
               <button type="button" className="btn primary" disabled={enviando} onClick={() => encolar(pedido)}>{enviando ? (progreso || 'Generando…') : 'Confirmar'}</button>
@@ -368,6 +389,7 @@ export default function Lista({ modo }: { modo: Modo }) {
           </div>
         </div>
       )}
+      {enviando && !pedido && progreso && <div className="toast" role="status">{progreso}</div>}
       {toast && <div className={'toast' + (toast.err ? ' err' : '')} role="status">{toast.t}</div>}
     </>
   );
