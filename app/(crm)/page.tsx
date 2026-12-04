@@ -14,7 +14,12 @@ type Tab = {
 };
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-const ANT_COLOR = ['var(--s3)', 'var(--s2)', 'var(--teal)', 'var(--ocre)', 'var(--warn)', 'var(--ink)'];
+// Antigüedad: 1 a 5 años (se cobran) en verdes, y los tramos de más de 5 años en ocres que se oscurecen
+const ANT_COLOR = [
+  'color-mix(in srgb, var(--teal) 30%, white)', 'color-mix(in srgb, var(--teal) 50%, white)', 'color-mix(in srgb, var(--teal) 70%, white)',
+  'color-mix(in srgb, var(--teal) 85%, white)', 'var(--teal)',
+  'color-mix(in srgb, var(--crit) 35%, white)', 'color-mix(in srgb, var(--crit) 60%, white)', 'var(--crit)', 'color-mix(in srgb, var(--crit) 70%, black)',
+];
 
 export default async function Tablero({ searchParams }: { searchParams: Promise<{ cem?: string; tra?: string }> }) {
   const sp = await searchParams;
@@ -66,9 +71,9 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
 
       <section className="kpis" aria-label="Indicadores">
         <div className="kpi lead">
-          <div className="k">Total deuda</div>
+          <div className="k">Deuda · últimos {anios} años</div>
           <div className="v">{fmtCorto(t.total_deuda)}</div>
-          <div className="s">{fmtNum(t.total_periodos)} períodos adeudados · {fmtNum(t.ubicaciones_deudoras)} ubicaciones</div>
+          <div className="s">{fmtNum(t.total_periodos)} períodos cobrables · {fmtNum(t.ubicaciones_deudoras)} ubicaciones</div>
         </div>
         <div className="kpi"><div className="k">Total deudores</div><div className="v">{fmtNum(t.total_deudores)}</div>
           <div className="s">{t.pagados_sin_conciliar > 0 ? `${fmtNum(t.pagados_sin_conciliar)} pagados a confirmar en el próximo export` : 'Titulares con al menos un período impago'}</div></div>
@@ -90,7 +95,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
             </div>
           ))}
           <h3 style={{ fontSize: 14, margin: '18px 0 6px' }}>Antigüedad de la deuda</h3>
-          <p className="muted" style={{ margin: '0 0 6px', fontSize: 12.5 }}>Por años de atraso. Se cobran como máximo los últimos {anios} años: lo anterior no suma a la deuda.</p>
+          <p className="muted" style={{ margin: '0 0 6px', fontSize: 12.5 }}>Ubicaciones por años de atraso. De cada una se cobran solo los últimos {anios} años: el monto de cada tramo es lo cobrable.</p>
           <div className="comp">
             {t.antiguedad.map((a) => <span key={a.orden} title={a.nombre} style={{ width: `${(Number(a.ubicaciones) / totAnt) * 100}%`, background: ANT_COLOR[a.orden - 1] }} />)}
           </div>

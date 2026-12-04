@@ -5,10 +5,14 @@ import { supabaseServer } from '@/lib/supabase/server';
 
 export default async function CrmLayout({ children }: { children: React.ReactNode }) {
   const sb = await supabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
+  const { data } = await sb.auth.getClaims();
+  const user = data?.claims?.sub ? { email: (data.claims.email as string | undefined) ?? '' } : null;
   if (!user) redirect('/login');
-  const { data: permitido } = await sb.rpc('es_permitido');
-  const { data: ultima } = await sb.from('importacion').select('created_at').order('created_at', { ascending: false }).limit(1).maybeSingle();
+  // En paralelo: permiso y última importación
+  const [{ data: permitido }, { data: ultima }] = await Promise.all([
+    sb.rpc('es_permitido'),
+    sb.from('importacion').select('created_at').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+  ]);
 
   return (
     <div className="wrap">

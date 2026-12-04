@@ -167,3 +167,12 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--teal); mar
 .seg a.segl.on { background: var(--ink); color: var(--bg); }
 .bars .col .pila { width: 100%; display: flex; flex-direction: column; border-radius: 2px 2px 0 0; overflow: hidden; }
 .bars .col .pila div { width: 100%; }
+
+/* Selección múltiple en Deudores / Próximos vencimientos */
+.selbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 2px; padding: 8px 12px; border-radius: 8px; background: var(--selbg); border: 1px solid var(--line); }
+table.lista tr.marcada td { background: var(--selbg); }
+.btn.sm + .btn.sm { margin-left: 0; }
+.stage .btn.sm { width: 100%; }
+.esqueleto { background: linear-gradient(90deg, var(--track) 0%, color-mix(in srgb, var(--track) 40%, white) 50%, var(--track) 100%); background-size: 200% 100%; animation: brillo 1.2s ease-in-out infinite; border: 0; }
+@keyframes brillo { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .esqueleto { animation: none; } }

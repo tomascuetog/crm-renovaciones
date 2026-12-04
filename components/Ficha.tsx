@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabaseBrowser } from '@/lib/supabase/client';
-import { BOLETA_AVISO, BOLETA_HABILITADA, ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, sumarAnios } from '@/lib/format';
+import { ESTADOS, colorEstado, fmtFecha, fmtNum, fmtPesos, sumarAnios } from '@/lib/format';
 import type { CasoCampos, Contacto, Fila, TitularCampos } from '@/lib/types';
 import { FormContacto } from './NuevoContacto';
 
@@ -62,11 +62,11 @@ function Texto({ etiqueta, valor, tipo = 'text', onGuardar }: { etiqueta: string
   );
 }
 
-export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTitular, generarBoleta, avisar, refrescar }: {
+export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTitular, acciones, avisar, refrescar }: {
   fila: Fila; esVenc: boolean; onClose: () => void;
   guardarCaso: (f: Fila, c: CasoCampos) => Promise<void>;
   guardarTitular: (f: Fila, c: TitularCampos) => Promise<void>;
-  generarBoleta: (f: Fila) => Promise<void>;
+  acciones: { etiqueta: string; hacer: () => void }[];
   avisar: (t: string, err?: boolean) => void;
   refrescar: (id: string) => Promise<void>;
 }) {
@@ -138,7 +138,7 @@ export default function Ficha({ fila: f, esVenc, onClose, guardarCaso, guardarTi
             <h2 id="fichaTitulo">{f.apellido}{f.nombre ? ', ' + f.nombre : ''}</h2>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button type="button" className="btn primary" disabled={!BOLETA_HABILITADA} title={BOLETA_HABILITADA ? undefined : BOLETA_AVISO} onClick={() => generarBoleta(f)}>Generar boleta {fmtPesos(monto)}</button>
+            {acciones.map((a, i) => <button key={a.etiqueta} type="button" className={'btn' + (i === 0 ? ' primary' : '')} onClick={a.hacer}>{a.etiqueta}{i === 0 ? ` · ${fmtPesos(monto)}` : ''}</button>)}
             <button type="button" ref={cerrarRef} className="btn ghost" aria-label="Cerrar" onClick={onClose} style={{ width: 38, fontSize: 18 }}>×</button>
           </div>
         </div>

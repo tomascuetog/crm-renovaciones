@@ -13,7 +13,9 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
-  const { data: { user } } = await supabase.auth.getUser();
+  // getClaims valida la sesión localmente (firma del token) y solo consulta a Supabase si hace falta renovarla
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? data.claims : null;
   const enLogin = request.nextUrl.pathname.startsWith('/login') || request.nextUrl.pathname.startsWith('/registro');
   if (!user && !enLogin) {
     const url = request.nextUrl.clone(); url.pathname = '/login'; return NextResponse.redirect(url);
