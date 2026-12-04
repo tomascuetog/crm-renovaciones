@@ -5,7 +5,7 @@ import { fmtCorto, fmtNum } from '@/lib/format';
 
 type Tab = {
   total_deuda: number; deuda_reciente: number; ubicaciones_recientes: number; total_periodos: number; total_deudores: number; ubicaciones_deudoras: number; pagados_sin_conciliar: number;
-  ingresos_anio: number; boletas_pagadas_anio: number; deuda_inicio_anio: number; deuda_inicio_estimada: boolean;
+  calculado?: string; ingresos_anio: number; boletas_pagadas_anio: number; deuda_inicio_anio: number; deuda_inicio_estimada: boolean;
   por_cementerio: { nombre: string; deuda: number; ubicaciones: number }[];
   antiguedad: { orden: number; nombre: string; ubicaciones: number; deuda: number }[];
   cobrado_mes: { mes: number; monto: number }[];
@@ -66,7 +66,7 @@ export default async function Tablero({ searchParams }: { searchParams: Promise<
           <FiltroAuto nombre="cem" etiqueta="Cementerio" opciones={cems ?? []} />
           <FiltroAuto nombre="tra" etiqueta="Trámite" opciones={tras ?? []} />
         </Suspense>
-        <span className="muted push">Montos a tarifa vigente</span>
+        <span className="muted push">Montos a tarifa vigente{t.calculado ? ` · datos de las ${new Date(t.calculado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires' })} (se actualizan cada 5 minutos)` : ''}</span>
       </div>
 
       <section className="kpis" aria-label="Indicadores">
