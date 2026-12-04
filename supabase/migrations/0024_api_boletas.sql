@@ -253,7 +253,7 @@ language sql stable set search_path = public as $$
         jsonb_build_object('nombre', 'Cementerio', 'valor', upper(x.cementerio)),
         jsonb_build_object('nombre', 'Galería', 'valor', x.galeria),
         jsonb_build_object('nombre', 'Tipo', 'valor', 'ATAUD'),
-        jsonb_build_object('nombre', 'Nicho', 'valor', x.numero))))),
+        jsonb_build_object('nombre', 'Nicho', 'valor', x.numero)))),
     'faltan', to_jsonb(array_remove(array[
       case when x.nro_sicba is null then 'Trámite emisor (número SICBA)' end,
       case when x.codigo is null then 'Código del concepto' end,
