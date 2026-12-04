@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { supabaseServer } from '@/lib/supabase/server';
 
 // Manda al sistema que genera boletas los nichos de un lote de «Enviar boleta».
-// Por cada nicho: fila, cementerio, galería, tipo, número SICBA, clave de la tarifa y cantidad.
+// Por cada nicho arma el formulario de la Boleta Única: entidad (dependencia y trámite emisor = número SICBA),
+// vencimiento, contribuyente y el concepto (código, cantidad, valor) con sus detalles (fila, cementerio, galería, tipo, nicho).
 // Se llama de a tandas (hasta 20 nichos) y devuelve cuántos quedan, para que la pantalla vaya mostrando el avance.
 //
 // Configuración (variables de entorno en Vercel):
@@ -36,7 +37,10 @@ function extraer(r: unknown, ...claves: string[]): string | null {
   return null;
 }
 
-async function enviarUno(envio_id: number, payload: Record<string, unknown>): Promise<Resultado> {
+async function enviarUno(envio_id: number, formulario: Record<string, unknown>): Promise<Resultado> {
+  const { faltan, ...payload } = formulario as Record<string, unknown> & { faltan?: string[] };
+  // Sin trámite emisor (SICBA), código de concepto o documento la boleta no se puede emitir: no se manda
+  if (faltan && faltan.length) return { envio_id, ok: false, http_status: null, payload, error: 'Faltan datos: ' + faltan.join(', ') };
   const url = process.env.BOLETAS_API_URL;
   if (!url) return { envio_id, ok: false, simulado: true, payload, respuesta: { modo: 'simulación', motivo: 'Falta configurar BOLETAS_API_URL' } };
   const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
