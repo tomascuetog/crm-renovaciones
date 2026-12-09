@@ -1,0 +1,5 @@
+-- Corrección: el recálculo borraba los resultados que nadie pidió en 3 días, incluidos el Tablero y el Análisis
+-- generales. Sin precalculado, la página calculaba en el momento, superaba los 8 s y nunca llegaba a guardarlo.
+-- Ahora el total y cada cementerio siempre quedan precalculados; solo se borran los filtros que nadie usa,
+-- y la página nunca espera a que termine un recálculo (for update skip locked).
+-- (Definiciones aplicadas como migración «cache_claves_fijas»: refrescar_cache, tablero, analisis_deuda.)
