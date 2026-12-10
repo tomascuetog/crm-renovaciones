@@ -1,3 +1,3 @@
 -- Usuarios de solo lectura y con vencimiento. Escribir requiere es_editor(); leer, es_permitido().
--- Usuario de revisión del Área de Tecnología: «tecnologia» (tecnologia@crm-renovaciones.vercel.app), solo lectura, vence el 17/12/2026.
+-- Usuario de revisión del Área de Tecnología: «TECBA» (tecba@crm-renovaciones.vercel.app; antes «tecnologia», renombrado el 10/12), solo lectura, vence el 17/12/2026.
 -- (Aplicado como migración «usuarios_solo_lectura».)
