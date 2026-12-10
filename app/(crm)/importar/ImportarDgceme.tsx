@@ -202,6 +202,7 @@ export default function ImportarDgceme() {
         <div style={{ display: 'flex', gap: 10, margin: '12px 0', flexWrap: 'wrap' }}>
           <button className="btn" disabled={!elegidas.length || faltan.length > 0 || !!trabajando} onClick={() => procesar(false)}>Analizar {elegidas.length ? fmtNum(elegidas.length) + ' nichos' : ''}</button>
           <button className="btn primary" disabled={!resumen || !corte || !!hecho || !!trabajando} title={corte ? undefined : "Elegí la fecha de corte de la base"} onClick={() => procesar(true)}>Confirmar importación</button>
+          {resumen && !corte && !hecho && <span className="muted" style={{ alignSelf: 'center', color: 'var(--amber, #e0b050)' }}>Para confirmar, completá la fecha de corte de la base (a la izquierda).</span>}
           {resumen && resumen.errores.length > 0 && <button className="btn ghost" onClick={descargarErrores}>Descargar errores ({resumen.errores.length})</button>}
         </div>
         {hecho && <div className="alert ok" role="status">{hecho}</div>}
