@@ -1,0 +1,18 @@
+-- Preparación para la base DGCEME de 10/12/2026 (de 76 mil a 201 mil nichos). Aplicado como migraciones
+-- busqueda_indexada, buscar_ubicacion, cache_solo_si_cambia y cache_solo_si_cambia_2.
+--
+-- 1) Búsqueda: ubicacion.busqueda = "ID | APELLIDO NOMBRE | DNI", mantenida por triggers
+--    (ubicacion_busqueda al insertar/cambiar titular o ID; titular_busqueda al cambiar apellido/nombre/dni),
+--    con índice trigram ubicacion_busqueda_trgm. La vista v_ubicacion expone la columna.
+--    Con RLS, un ilike sobre la vista no puede usar el índice (ilike no es leakproof) y recorría toda la tabla:
+--    buscar_ubicacion(p_texto) es security definer, verifica es_permitido() y busca con el índice.
+--    La app la usa con 3+ caracteres; encolar_envios filtra también por u.busqueda.
+--    Medido con 76 mil nichos: búsqueda 1,7 s -> 0,02-0,2 s.
+--
+-- 2) Caché del tablero/análisis: antes se recalculaba todo cada 5 minutos (~3 s, ~8 s con la base nueva).
+--    Ahora triggers por sentencia en ubicacion, caso, contacto, titular, envio y boleta llaman nextval(cambio_seq)
+--    (no bloquea entre transacciones) y refrescar_cache() solo recalcula si el contador cambió desde la vuelta
+--    anterior (más una vuelta extra de seguridad), si cambió el día o si la clave es nueva.
+--    Estado en cambio_datos (seq_visto, cambio_previo).
+--
+-- 3) App: el total del listado se cuenta solo en la primera página.

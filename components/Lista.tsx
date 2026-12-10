@@ -69,9 +69,21 @@ export default function Lista({ modo }: { modo: Modo }) {
 
   useEffect(() => { const h = setTimeout(() => { setQDeb(q.trim()); setPagina(0); }, 300); return () => clearTimeout(h); }, [q]);
 
+  // Texto de búsqueda normalizado (un DNI con puntos se busca solo por sus números); menos de 3 caracteres no filtra
+  const termino = useMemo(() => {
+    const s = qDeb.replace(/[%,()_\\]/g, ' ').trim();
+    const t = /^[\d.\s-]+$/.test(s) ? s.replace(/\D/g, '') : s;
+    return t.length >= 3 ? t : '';
+  }, [qDeb]);
+
   const cargar = useCallback(async () => {
     setCargando(true);
-    let query = sb.from('v_ubicacion').select('*', { count: 'exact' });
+    // El total se pide solo en la primera página (al cambiar de página no cambia) — contar 200 mil filas en cada clic es caro
+    const conteo = pagina === 0 ? { count: 'exact' as const } : {};
+    // La búsqueda va por una función con índice: con la seguridad por filas, un ilike sobre la vista recorre toda la tabla
+    let query = termino.length >= 3
+      ? sb.rpc('buscar_ubicacion', { p_texto: termino }, conteo).select('*')
+      : sb.from('v_ubicacion').select('*', conteo);
     if (modo === 'deudores') query = query.in('situacion', ['Deudor', 'Para desafectar']).order('deuda', { ascending: false });
     else query = query.gte('dias', 0).lte('dias', rango).order('dias', { ascending: true });
     if (estado !== 'Todos') query = query.eq('estado_final', estado);
@@ -81,16 +93,12 @@ export default function Lista({ modo }: { modo: Modo }) {
     if (fRecord === 'mas_7') query = query.gte('dias_desde_recordatorio', 7);
     if (fRecord === 'mas_30') query = query.gte('dias_desde_recordatorio', 30);
     if (fRecord === 'ult_7') query = query.lt('dias_desde_recordatorio', 7);
-    if (qDeb) {
-      const s = qDeb.replace(/[%,()]/g, ' ');
-      query = query.or(`apellido.ilike.%${s}%,nombre.ilike.%${s}%,dni.ilike.%${s.replace(/\D/g, '') || s}%,id_externo.ilike.%${s}%`);
-    }
     const { data, count, error } = await query.order('id_externo').range(pagina * POR_PAGINA, pagina * POR_PAGINA + POR_PAGINA - 1);
     if (error) avisar('No se pudo cargar el listado: ' + error.message, true);
     setFilas((data as Fila[]) ?? []);
-    setTotal(count ?? 0);
+    if (pagina === 0 || count != null) setTotal(count ?? 0);
     setCargando(false);
-  }, [sb, modo, rango, estado, qDeb, pagina, avisar, fBoleta, fRecord]);
+  }, [sb, modo, rango, estado, termino, pagina, avisar, fBoleta, fRecord]);
 
   useEffect(() => { cargar(); }, [cargar]);
   // Al cambiar el filtro se limpia la selección
@@ -131,7 +139,7 @@ export default function Lista({ modo }: { modo: Modo }) {
   // Pone en cola boletas o recordatorios (para los nichos marcados o para todos los del filtro)
   const encolar = useCallback(async (p: Pedido) => {
     setEnviando(true);
-    const filtro = { modo, estado, q: qDeb, rango, boleta: fBoleta, record: fRecord };
+    const filtro = { modo, estado, q: termino, rango, boleta: fBoleta, record: fRecord };
     const tot: ResultadoEnvio = { lote: '', seleccionados: 0, encolados: 0, sin_destino: 0, ya_en_cola: 0, sin_boleta: 0 };
     let lote: string | null = null; let desde: string | null = null;
     // Para «todos los del filtro» se procesa de a tramos de 4.000, mostrando el avance
@@ -175,7 +183,7 @@ export default function Lista({ modo }: { modo: Modo }) {
     setUltimoLote({ r: tot, tipo: p.tipo });
     setSel(new Set()); setTodos(false);
     cargar();
-  }, [sb, modo, estado, qDeb, rango, fBoleta, fRecord, avisar, cargar]);
+  }, [sb, modo, estado, termino, rango, fBoleta, fRecord, avisar, cargar]);
 
   const pedir = useCallback((tipo: TipoEnvio, ids: string[] | null, cantidad: number) => {
     if (cantidad === 1 && ids) encolar({ tipo, ids, cantidad });
@@ -220,7 +228,7 @@ export default function Lista({ modo }: { modo: Modo }) {
     <>
       <div className="filters">
         <label className="f" htmlFor="q">Buscar</label>
-        <input id="q" className="inp" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, DNI o ID de ubicación" style={{ width: 250 }} />
+        <input id="q" className="inp" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nombre, DNI o ID (mín. 3 caracteres)" style={{ width: 250 }} />
         <label className="f">Estado final
           <select value={estado} onChange={(e) => { setEstado(e.target.value); setPagina(0); }}>
             <option>Todos</option>{ESTADOS.map((s) => <option key={s}>{s}</option>)}
