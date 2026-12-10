@@ -125,23 +125,30 @@ export default function ImportarDgceme() {
       corteId = data.id;
     }
     const tot: Resumen = { filas: 0, nuevos: 0, actualizados: 0, vto_avanzo: 0, reaparecen: 0, deudores: 0, por_vencer: 0, pago_a_imputar: 0, sin_contacto: 0, con_sicba: 0, errores: [] };
-    // Analizar no escribe nada: van 4 lotes a la vez. Importar va de a uno, en orden.
-    const paralelo = aplicar ? 1 : 4;
-    const inicios = Array.from({ length: Math.ceil(elegidas.length / LOTE) }, (_, k) => k * LOTE);
-    const t0 = Date.now();
-    for (let g = 0; g < inicios.length; g += paralelo) {
-      const grupo = inicios.slice(g, g + paralelo);
-      const res = await Promise.all(grupo.map((i) => enviarLote(elegidas.slice(i, i + LOTE), aplicar, corteId)));
+    // Van 4 lotes a la vez. Al importar, las filas del mismo DNI quedan en el mismo lote para que dos lotes
+    // en paralelo no escriban el mismo titular; la base solo graba los nichos que cambiaron.
+    const orden = aplicar ? [...elegidas].sort((a, b) => (a.nro_doc || '~' + a.id).localeCompare(b.nro_doc || '~' + b.id)) : elegidas;
+    const lotes: { desde: number; filas: Fila[] }[] = [];
+    for (let i = 0; i < orden.length;) {
+      let j = Math.min(i + LOTE, orden.length);
+      while (aplicar && j < orden.length && orden[j].nro_doc && orden[j].nro_doc === orden[j - 1].nro_doc) j++;
+      lotes.push({ desde: i, filas: orden.slice(i, j) }); i = j;
+    }
+    const paralelo = 4;
+    const t0 = Date.now(); let hechos = 0;
+    for (let g = 0; g < lotes.length; g += paralelo) {
+      const grupo = lotes.slice(g, g + paralelo);
+      const res = await Promise.all(grupo.map((l) => enviarLote(l.filas, aplicar, corteId)));
       for (let k = 0; k < res.length; k++) {
-        const { data, error } = res[k]; const i = grupo[k];
-        if (error) { setError(`Error en el lote ${i / LOTE + 1}: ${error.message}. Lo importado hasta acá queda guardado; podés volver a importar el archivo, no se duplica.`); setTrabajando(''); return; }
+        const { data, error } = res[k]; const l = grupo[k];
+        if (error) { setError(`Error en el lote ${g + k + 1}: ${error.message}. Lo importado hasta acá queda guardado; podés volver a importar el archivo: no se duplica y lo que ya está igual se saltea rápido.`); setTrabajando(''); return; }
         const d = data as Resumen;
         (['filas', 'nuevos', 'actualizados', 'vto_avanzo', 'reaparecen', 'deudores', 'por_vencer', 'pago_a_imputar', 'sin_contacto', 'con_sicba'] as const).forEach((c) => { tot[c] += d[c] ?? 0; });
-        tot.errores.push(...d.errores.map((e) => ({ ...e, fila: e.fila + i })));
+        tot.errores.push(...d.errores.map((e) => ({ ...e, fila: e.fila + l.desde })));
+        hechos += l.filas.length;
       }
-      const hechos = Math.min(grupo[grupo.length - 1] + LOTE, elegidas.length);
-      const resta = Math.round(((Date.now() - t0) / hechos) * (elegidas.length - hechos) / 60000);
-      setTrabajando(`${aplicar ? 'Importando' : 'Analizando'} ${fmtNum(hechos)} de ${fmtNum(elegidas.length)}…${resta >= 1 ? ` (faltan unos ${resta} min; no cierres la pestaña)` : ''}`);
+      const resta = Math.round(((Date.now() - t0) / hechos) * (orden.length - hechos) / 60000);
+      setTrabajando(`${aplicar ? 'Importando' : 'Analizando'} ${fmtNum(hechos)} de ${fmtNum(orden.length)}…${resta >= 1 ? ` (faltan unos ${resta} min; no cierres la pestaña)` : ''}`);
     }
     // Los que estaban en el CRM y no vinieron en esta base: renovaron
     let renovaron = 0;

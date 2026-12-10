@@ -1,0 +1,6 @@
+-- Importación DGCEME más rápida (aplicado como importar_solo_cambios_1 y _2):
+-- * importar_dgceme solo escribe ubicacion/titular si algún dato cambió (antes reescribía cada nicho, con todos sus
+--   triggers e índices, e inflaba la base). Un lote de 300 nichos sin cambios: ~950 ms -> ~100 ms. Devuelve 'sin_cambios'.
+-- * corte_visto (unlogged): qué id_externo vino en cada corte, para que cerrar_corte_dgceme marque «Renovó» a los que
+--   no vinieron sin tener que reescribir ubicacion.corte_id en todos. Se limpia al cerrar el corte.
+-- * App: 4 lotes en paralelo; filas del mismo DNI en el mismo lote.
