@@ -15,7 +15,7 @@ type Resumen = {
 
 // Encabezados de la hoja «Base» de «Cementerios DGCEME · Base de trabajo nichos»
 const COLS: Record<string, string> = {
-  id: 'ID nicho', cementerio: 'Cementerio', sector: 'Sector', ubicacion: 'Ubicación', estado: 'Estado',
+  id: 'ID nicho', cementerio: 'Cementerio', sector: 'Sector', tipo_nicho: 'Tipo nicho', ubicacion: 'Ubicación', estado: 'Estado',
   fecha_vto: 'Fecha vto', fecha_ultimo_pago: 'Fecha último pago', ultimo_importe: 'Último importe ($ nominal)',
   cant_fallecidos: 'Cant. fallecidos', fallecidos: 'Fallecido/s', apellido: 'Apellido arrendatario', nombre: 'Nombre arrendatario',
   tipo_doc: 'Tipo doc', nro_doc: 'Nro doc', estado_dni: 'Estado DNI', telefono: 'Teléfono', tel_usable: 'Tel usable',
@@ -87,7 +87,7 @@ export default function ImportarDgceme() {
           apellido: txt(get('apellido')), nombre: txt(get('nombre')), tipo_doc: txt(get('tipo_doc')), nro_doc: txt(get('nro_doc')),
           estado_dni: txt(get('estado_dni')), telefono: txt(get('telefono')), tel_usable: txt(get('tel_usable')),
           mail, mail_usable: RELLENO.test(mail) ? 'No' : txt(get('mail_usable')),
-          domicilio: txt(get('domicilio')), cp: txt(get('cp')), localidad: txt(get('localidad')), observacion: txt(get('observacion')), sicba: idx.sicba >= 0 ? txt(get('sicba')).replace(/\.0+$/, '') : '',
+          domicilio: txt(get('domicilio')), cp: txt(get('cp')), localidad: txt(get('localidad')), observacion: txt(get('observacion')), tipo_nicho: txt(get('tipo_nicho')), sicba: idx.sicba >= 0 ? txt(get('sicba')).replace(/\.0+$/, '') : '',
         });
       }
       setFilas(salida);
@@ -109,13 +109,23 @@ export default function ImportarDgceme() {
       corteId = data.id;
     }
     const tot: Resumen = { filas: 0, nuevos: 0, actualizados: 0, vto_avanzo: 0, reaparecen: 0, deudores: 0, por_vencer: 0, pago_a_imputar: 0, sin_contacto: 0, con_sicba: 0, errores: [] };
-    for (let i = 0; i < elegidas.length; i += LOTE) {
-      setTrabajando(`${aplicar ? 'Importando' : 'Analizando'} ${fmtNum(Math.min(i + LOTE, elegidas.length))} de ${fmtNum(elegidas.length)}…`);
-      const { data, error } = await sb.rpc('importar_dgceme', { filas: elegidas.slice(i, i + LOTE), p_aplicar: aplicar, p_corte: corteId });
-      if (error) { setError(`Error en el lote ${i / LOTE + 1}: ${error.message}. Lo importado hasta acá queda guardado; podés volver a importar el archivo, no se duplica.`); setTrabajando(''); return; }
-      const d = data as Resumen;
-      (['filas', 'nuevos', 'actualizados', 'vto_avanzo', 'reaparecen', 'deudores', 'por_vencer', 'pago_a_imputar', 'sin_contacto', 'con_sicba'] as const).forEach((k) => { tot[k] += d[k] ?? 0; });
-      tot.errores.push(...d.errores.map((e) => ({ ...e, fila: e.fila + i })));
+    // Analizar no escribe nada: van 4 lotes a la vez. Importar va de a uno, en orden.
+    const paralelo = aplicar ? 1 : 4;
+    const inicios = Array.from({ length: Math.ceil(elegidas.length / LOTE) }, (_, k) => k * LOTE);
+    const t0 = Date.now();
+    for (let g = 0; g < inicios.length; g += paralelo) {
+      const grupo = inicios.slice(g, g + paralelo);
+      const res = await Promise.all(grupo.map((i) => sb.rpc('importar_dgceme', { filas: elegidas.slice(i, i + LOTE), p_aplicar: aplicar, p_corte: corteId })));
+      for (let k = 0; k < res.length; k++) {
+        const { data, error } = res[k]; const i = grupo[k];
+        if (error) { setError(`Error en el lote ${i / LOTE + 1}: ${error.message}. Lo importado hasta acá queda guardado; podés volver a importar el archivo, no se duplica.`); setTrabajando(''); return; }
+        const d = data as Resumen;
+        (['filas', 'nuevos', 'actualizados', 'vto_avanzo', 'reaparecen', 'deudores', 'por_vencer', 'pago_a_imputar', 'sin_contacto', 'con_sicba'] as const).forEach((c) => { tot[c] += d[c] ?? 0; });
+        tot.errores.push(...d.errores.map((e) => ({ ...e, fila: e.fila + i })));
+      }
+      const hechos = Math.min(grupo[grupo.length - 1] + LOTE, elegidas.length);
+      const resta = Math.round(((Date.now() - t0) / hechos) * (elegidas.length - hechos) / 60000);
+      setTrabajando(`${aplicar ? 'Importando' : 'Analizando'} ${fmtNum(hechos)} de ${fmtNum(elegidas.length)}…${resta >= 1 ? ` (faltan unos ${resta} min; no cierres la pestaña)` : ''}`);
     }
     // Los que estaban en el CRM y no vinieron en esta base: renovaron
     let renovaron = 0;
