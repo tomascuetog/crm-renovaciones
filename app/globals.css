@@ -203,3 +203,13 @@ table.lista .stage .btn.sm { white-space: nowrap; overflow: hidden; text-overflo
 .envios { display: grid; grid-template-columns: auto 1fr; gap: 4px 6px; align-items: center; flex-direction: unset; }
 .envk { font-size: 12px; color: var(--ink2); line-height: 20px; }
 .env { display: inline-block; justify-self: start; white-space: nowrap; font-weight: 600; padding: 0 8px; line-height: 20px; }
+
+/* Solo lectura: se ve todo, los controles para modificar quedan inactivos (la base igual rechaza los cambios) */
+.banda-lectura { margin: 0 0 12px; padding: 8px 14px; border-radius: 8px; background: color-mix(in srgb, var(--ocre) 18%, white); color: var(--ink); font-size: 13.5px; }
+.solo-lectura table.lista td input, .solo-lectura table.lista td select, .solo-lectura table.lista td .btn,
+.solo-lectura .selbar, .solo-lectura .dlg input, .solo-lectura .dlg select, .solo-lectura .dlg textarea,
+.solo-lectura .dlg .btn:not([aria-label="Cerrar"]), .solo-lectura form:not([action="/auth/salir"]) input,
+.solo-lectura form:not([action="/auth/salir"]) button, .solo-lectura form:not([action="/auth/salir"]) select {
+  pointer-events: none; opacity: .5;
+}
+.solo-lectura table.lista th input[type="checkbox"], .solo-lectura .push[aria-pressed] { display: none; }

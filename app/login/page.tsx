@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
+import { aMail } from '@/lib/usuario';
 
 export default function Login() {
   const router = useRouter();
@@ -15,10 +16,10 @@ export default function Login() {
     e.preventDefault();
     setCargando(true); setError('');
     const sb = supabaseBrowser();
-    const { error } = await sb.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-    if (error) { setError('Mail o contraseña incorrectos.'); setCargando(false); return; }
+    const { error } = await sb.auth.signInWithPassword({ email: aMail(email), password });
+    if (error) { setError('Usuario o contraseña incorrectos.'); setCargando(false); return; }
     const { data: ok } = await sb.rpc('es_permitido');
-    if (!ok) { await sb.auth.signOut(); setError('Este usuario no tiene acceso al CRM. Pedí que te agreguen a la lista de usuarios permitidos.'); setCargando(false); return; }
+    if (!ok) { await sb.auth.signOut(); setError('Este usuario no tiene acceso al CRM o su acceso venció. Pedí que te agreguen a la lista de usuarios permitidos.'); setCargando(false); return; }
     router.replace('/'); router.refresh();
   }
 
@@ -28,7 +29,7 @@ export default function Login() {
         <div className="kick">Buenos Aires Ciudad · Cementerios</div>
         <h1>CRM Renovaciones</h1>
         <form onSubmit={entrar}>
-          <label className="fld">Mail<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label className="fld">Mail o usuario<input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           <label className="fld">Contraseña<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           {error && <div className="alert crit" role="alert">{error}</div>}
           <button className="btn primary" type="submit" disabled={cargando}>{cargando ? 'Entrando…' : 'Entrar'}</button>

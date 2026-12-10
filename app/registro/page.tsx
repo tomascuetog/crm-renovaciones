@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabaseBrowser } from '@/lib/supabase/client';
+import { aMail } from '@/lib/usuario';
 
 export default function Registro() {
   const router = useRouter();
@@ -21,7 +22,7 @@ export default function Registro() {
     setCargando(true);
     const sb = supabaseBrowser();
     const { data, error } = await sb.auth.signUp({
-      email: email.trim().toLowerCase(),
+      email: aMail(email),
       password: clave,
       options: { emailRedirectTo: `${window.location.origin}/login` },
     });
@@ -36,7 +37,7 @@ export default function Registro() {
     }
     // Supabase devuelve un usuario sin identidades cuando el mail ya existía
     if (data.user && data.user.identities && data.user.identities.length === 0) {
-      setError('Ese mail ya tiene una cuenta. Entrá con tu contraseña.');
+      setError('Ese usuario ya tiene una cuenta. Entrá con tu contraseña.');
       setCargando(false);
       return;
     }
@@ -52,7 +53,7 @@ export default function Registro() {
         <h1>Crear mi cuenta</h1>
         <p className="muted" style={{ marginTop: 8 }}>Solo para mails habilitados por quien administra el CRM. Elegí tu propia contraseña: nadie más la conoce.</p>
         <form onSubmit={crear}>
-          <label className="fld">Mail institucional<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label className="fld">Mail institucional o usuario asignado<input type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           <label className="fld">Contraseña (mínimo 8 caracteres)<input type="password" autoComplete="new-password" required minLength={8} value={clave} onChange={(e) => setClave(e.target.value)} /></label>
           <label className="fld">Repetir contraseña<input type="password" autoComplete="new-password" required minLength={8} value={clave2} onChange={(e) => setClave2(e.target.value)} /></label>
           {error && <div className="alert crit" role="alert">{error}</div>}
