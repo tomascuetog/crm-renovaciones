@@ -99,13 +99,29 @@ export default function ImportarDgceme() {
     }
   }
 
+  // Si un lote supera el tiempo máximo, se reintenta partido en dos (hasta lotes de ~20); los totales se suman
+  async function enviarLote(filas: typeof elegidas, aplicar: boolean, corteId: number | null): Promise<{ data: Resumen | null; error: { message: string } | null }> {
+    const r = await sb.rpc('importar_dgceme', { filas, p_aplicar: aplicar, p_corte: corteId });
+    if (!r.error || !/timeout|canceling statement/i.test(r.error.message) || filas.length <= 20) return r as { data: Resumen | null; error: { message: string } | null };
+    const m = Math.ceil(filas.length / 2);
+    const a = await enviarLote(filas.slice(0, m), aplicar, corteId);
+    if (a.error) return a;
+    const b = await enviarLote(filas.slice(m), aplicar, corteId);
+    if (b.error || !a.data || !b.data) return b;
+    const sum = { ...a.data } as Resumen;
+    (['filas', 'nuevos', 'actualizados', 'vto_avanzo', 'reaparecen', 'deudores', 'por_vencer', 'pago_a_imputar', 'sin_contacto', 'con_sicba'] as const).forEach((c) => { sum[c] = (a.data![c] ?? 0) + (b.data![c] ?? 0); });
+    sum.errores = [...a.data.errores, ...b.data.errores.map((e) => ({ ...e, fila: e.fila + m }))];
+    return { data: sum, error: null };
+  }
+
   async function procesar(aplicar: boolean) {
     if (!elegidas.length) { setError('Elegí al menos un cementerio.'); return; }
-    setError(''); setHecho('');
+    if (trabajando) return;
+    setError(''); setHecho(''); setTrabajando(aplicar ? 'Preparando la importación…' : 'Analizando…');
     let corteId: number | null = null;
     if (aplicar) {
       const { data, error } = await sb.from('importacion').insert({ archivo, tipo: 'dgceme', fecha_corte: corte, totales: { cementerios: cemsElegidos } }).select('id').single();
-      if (error || !data) { setError('No se pudo registrar el corte: ' + error?.message); return; }
+      if (error || !data) { setError('No se pudo registrar el corte: ' + error?.message); setTrabajando(''); return; }
       corteId = data.id;
     }
     const tot: Resumen = { filas: 0, nuevos: 0, actualizados: 0, vto_avanzo: 0, reaparecen: 0, deudores: 0, por_vencer: 0, pago_a_imputar: 0, sin_contacto: 0, con_sicba: 0, errores: [] };
@@ -115,7 +131,7 @@ export default function ImportarDgceme() {
     const t0 = Date.now();
     for (let g = 0; g < inicios.length; g += paralelo) {
       const grupo = inicios.slice(g, g + paralelo);
-      const res = await Promise.all(grupo.map((i) => sb.rpc('importar_dgceme', { filas: elegidas.slice(i, i + LOTE), p_aplicar: aplicar, p_corte: corteId })));
+      const res = await Promise.all(grupo.map((i) => enviarLote(elegidas.slice(i, i + LOTE), aplicar, corteId)));
       for (let k = 0; k < res.length; k++) {
         const { data, error } = res[k]; const i = grupo[k];
         if (error) { setError(`Error en el lote ${i / LOTE + 1}: ${error.message}. Lo importado hasta acá queda guardado; podés volver a importar el archivo, no se duplica.`); setTrabajando(''); return; }
